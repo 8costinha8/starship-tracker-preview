@@ -108,7 +108,9 @@ function liveTiming(alerts, live, key) {
   if (st === "tbc" || st === "net") return { hold: `Launch Library shows Flight ${alerts.flight} as ${live.status} (scrubbed / no launch time)` };
   if (st !== "confirmed" && st !== "inflight" && st !== "done") return null;
   const lo = Date.parse(resolveLiftoff(alerts) || ""), net = Date.parse(live.date || "");
-  if (Number.isFinite(lo) && Number.isFinite(net) && Math.abs(net - lo) > LIVE_SLIP_MS) {
+  // Phase 9 (Tusk): only a LATER Launch Library NET re-times (a slip / hold). An earlier NET is Launch Library lagging behind a
+  // hand-entered T-0 and never pulls the warning earlier.
+  if (Number.isFinite(lo) && Number.isFinite(net) && net - lo > LIVE_SLIP_MS) {
     return { liftoff: new Date(net).toISOString(), reason: `re-timed from Launch Library NET ${new Date(net).toISOString()} (${live.status}; timeline T-0 was ${new Date(lo).toISOString()})` };
   }
   return null;
@@ -558,12 +560,12 @@ async function syncFromChecker(opts = {}) {
       changed = true;
     }
   } else if (current.status === "inflight" && current.date && isManualLiftoff(alerts) && Number.isInteger(alerts.flight) && (!Number.isInteger(current.n) || current.n === alerts.flight)) {
-    // PREVIEW (full-app) stale manual T-0 (Tusk, on e8e701d): once Launch Library says In Flight, a hand-entered T-0 more than
-    // 2 min off is replaced by the Launch Library In Flight NET, so the date gate, the liftoff display and every other reader of
+    // PREVIEW (full-app) stale manual T-0 (Tusk, on e8e701d; tightened on 6b7abe2): once Launch Library says In Flight, a
+    // hand-entered T-0 more than 2 min EARLIER than its NET (a slipped pre-fill) is replaced by the Launch Library In Flight NET, so the date gate, the liftoff display and every other reader of
     // the T-0 are not left on the stale time. A manual T-0 within 2 min is kept. Only In Flight: Go, Hold, TBD / TBC, or before
     // liftoff never touch a manual T-0. The replaced value is kept in liftoff_replaced (audit; cleared on rollover).
     const net = Date.parse(current.date), man = Date.parse(resolveLiftoff(alerts) || "");
-    if (Number.isFinite(net) && Number.isFinite(man) && Math.abs(net - man) > LIVE_SLIP_MS) {
+    if (Number.isFinite(net) && Number.isFinite(man) && net - man > LIVE_SLIP_MS) { // Phase 9: only a manual T-0 EARLIER than LL (a lagging LL NET never replaces a later manual T-0)
       const iso = new Date(net).toISOString(), ov = alerts.overrides || {};
       alerts.liftoff_replaced = { manual: new Date(man).toISOString(), from: ov.liftoff_actual ? "overrides.liftoff_actual" : "liftoff_actual", by: iso, at: new Date(nowMs).toISOString(), reason: "Launch Library In Flight, manual T-0 more than 2 min off" };
       if (ov.liftoff_actual) { delete ov.liftoff_actual; if (ov.liftoff_source === "manual") delete ov.liftoff_source; }

@@ -48,6 +48,12 @@ async function run(name, form, cur, now, r = road(form)) {
       const k = await run(`[${form}] In Flight ${off / 1000}s off`, form, { status: "inflight", date: iso(T0 + off) }, T0 + 3 * min);
       check(k.res.timeline_T0 === iso(T0) && MA.isManualLiftoff(k.r.mission_alerts), `[${form}] In Flight within 2 min (${off / 1000}s) → manual T-0 kept (${k.res.timeline_T0})`);
     }
+    // 2b. Phase 9 (Tusk): Launch Library LAGGING — correct manual 12:20, LL In Flight still says 12:00 → keep 12:20, and the
+    //     booster warning is not pulled earlier to 12:01:35 either
+    { const r0 = road(form); if (form === "override") r0.mission_alerts.overrides.liftoff_actual = iso(FLY); else r0.mission_alerts.liftoff_actual = iso(FLY);
+      const lg = await run(`[${form}] manual 12:20, lagging LL In Flight 12:00`, form, { status: "inflight", date: iso(T0) }, FLY + 60000, r0);
+      check(lg.res.timeline_T0 === iso(FLY) && MA.isManualLiftoff(lg.r.mission_alerts), `[${form}] lagging LL 12:00 never replaces a later manual 12:20 (got ${lg.res.timeline_T0})`);
+      check(!lg.disp.some((d) => d.key === "booster_soon" && d.send_at === iso(T0 + 95000)), `[${form}] no booster_soon pulled earlier to ${iso(T0 + 95000)} (got ${lg.res.dispatched.join(",") || "none"})`); }
     // 3. Go / before In Flight / Hold / TBD / TBC → manual T-0 untouched (even 20 min off)
     for (const [st, label] of [["confirmed", "Go"], ["hold", "Hold"], ["tbc", "TBD"], ["net", "TBC"]]) {
       for (const at of [T0 - 10 * min, FLY + 60000]) {

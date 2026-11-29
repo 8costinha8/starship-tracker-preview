@@ -52,6 +52,11 @@ const near = (at, want) => at && Math.abs(Date.parse(at) - want) <= 31000;
   const LATE = T0 + 9 * min;
   const h = await watch("hold, Go only 1 min before liftoff at T+9", (t) => t < LATE - min ? { n: 16, status: "Hold", date: iso(T0) } : { n: 16, status: "In Flight", date: iso(LATE) });
   check(h.sent && Date.parse(h.at) >= LATE + 90000 && Date.parse(h.at) <= LATE + 90000 + 3 * min, `late Go/In Flight → still sent, at most one 3-min poll after NET + 1:30 (got ${h.at || "no send"})`);
+  // 2f. Phase 9 (Tusk): Launch Library LAGGING behind a correct later manual T-0 (manual 12:20, LL In Flight 12:00): the warning
+  //     stays on the manual timeline (12:21:35) and is never pulled earlier to 12:01:35
+  { const rl = road(); rl.mission_alerts.liftoff_actual = iso(T0 + 20 * min); rl.mission_alerts.dispatched = { booster_soon: iso(T0 + 20 * min + 90000) };
+    const l = await watch("manual 12:20, lagging LL In Flight 12:00", () => ({ n: 16, status: "In Flight", date: iso(T0) }), { start: T0 + 2 * min, send_at: iso(T0 + 20 * min + 90000), r: rl });
+    check(l.sent && near(l.at, T0 + 20 * min + 90000), `lagging LL earlier NET → warning stays at ${iso(T0 + 20 * min + 90000)}, not pulled to ${iso(T0 + 90000)} (got ${l.at || "no send"})`); }
   // 3. hand-entered T-0 left unedited, hold cancelled the first watch, then In Flight: the 15-min checker re-times and
   //    re-dispatches from Launch Library (road.json's manual T-0 is not rewritten), and that watch sends.
   const r = road(); const dispatches = [];

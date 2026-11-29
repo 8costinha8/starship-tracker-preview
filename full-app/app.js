@@ -3542,10 +3542,22 @@ function heroLl2LiftoffMs(n, lift, now) {
   const ms = Date.parse(lift.date);
   return Number.isFinite(ms) ? ms : NaN;
 }
+// PREVIEW (full-app) stale manual T-0 in the browser (Tusk, on 6b7abe2): the same rule as the checker, applied right away so the
+// hero does not wait up to one 15-min checker run. When Launch Library itself says In Flight (lift.status === "inflight" on the
+// hero's own flight object, not a status inferred from the clock) and its liftoff is more than 2 min LATER than liftoff_actual
+// (a pre-filled T-0 that slipped), the Launch Library time wins. Within 2 min, or a manual T-0 later than Launch Library
+// (Launch Library lagging), liftoff_actual wins. Go / Hold / TBD / TBC (or a bare liftoff ISO string, whose
+// status is unknown) never override liftoff_actual; they only fill in when it is missing (the fallback above).
+const HERO_STALE_MANUAL_MS = 2 * 60 * 1000;
 function heroLiftoffMs(road, n, lift, now) {
   const a = road && road.mission_alerts;
   const ms = a && Number(a.flight) === Number(n) ? Date.parse(a.liftoff_actual || "") : NaN;
-  return Number.isFinite(ms) ? ms : heroLl2LiftoffMs(n, lift, now);
+  if (!Number.isFinite(ms)) return heroLl2LiftoffMs(n, lift, now);
+  if (lift && typeof lift === "object" && lift.status === "inflight" && Number(lift.n) === Number(n)) {
+    const ll = Date.parse(lift.date || "");
+    if (Number.isFinite(ll) && ll - ms > HERO_STALE_MANUAL_MS) return ll; // only a manual T-0 EARLIER than LL (slipped pre-fill); a later manual T-0 beats a lagging LL NET
+  }
+  return ms;
 }
 function isPreLiftoffHeroResult(item, liftoffMs) {
   if (!item || item.kind !== "result" || !Number.isFinite(liftoffMs)) return false;
