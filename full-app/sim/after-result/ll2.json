@@ -1,0 +1,27 @@
+{
+  "results": [
+    {
+      "name": "Starship | Flight 16",
+      "url": "mock://f16",
+      "net": "2026-12-01T12:00:00.000Z",
+      "status": {
+        "abbrev": "In Flight"
+      },
+      "net_precision": {
+        "abbrev": "SEC"
+      },
+      "pad": {
+        "name": "Orbital Launch Pad 2"
+      },
+      "rocket": {
+        "configuration": {
+          "variant": "V3"
+        }
+      },
+      "mission": {
+        "type": "Test Flight",
+        "description": "Preview fixture for the hero liftoff date gate. Not live data."
+      }
+    }
+  ]
+}
