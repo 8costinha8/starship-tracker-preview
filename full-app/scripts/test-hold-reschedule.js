@@ -58,10 +58,11 @@ const near = (at, want) => at && Math.abs(Date.parse(at) - want) <= 31000;
   const ck = await MA.syncFromChecker({ road: r, current: { n: 16, status: "inflight", date: iso(NEW) }, prev: {}, now: NEW + 30000,
     dispatch: async (x) => dispatches.push(x), writeRoad: () => {} });
   const disp = dispatches.find((x) => x.key === "booster_soon");
-  results["checker: manual T-0 unedited, then In Flight"] = { dispatched: ck.dispatched, send_at: disp ? disp.send_at : null, liftoff_actual_after: r.mission_alerts.liftoff_actual, liftoff_source_after: r.mission_alerts.liftoff_source };
+  results["checker: manual T-0 unedited, then In Flight"] = { replaced: r.mission_alerts.liftoff_replaced || null, dispatched: ck.dispatched, send_at: disp ? disp.send_at : null, liftoff_actual_after: r.mission_alerts.liftoff_actual, liftoff_source_after: r.mission_alerts.liftoff_source };
   console.log(`   checker: manual T-0 unedited, then In Flight at T+7: ${JSON.stringify(results["checker: manual T-0 unedited, then In Flight"])}`);
   check(disp && disp.send_at === iso(NEW + 90000), `checker re-dispatches booster_soon for the LL time ${iso(NEW + 90000)} (got ${disp ? disp.send_at : "none"})`);
-  check(r.mission_alerts.liftoff_actual === iso(T0) && r.mission_alerts.liftoff_source === "manual", "manual T-0 in road.json is not rewritten (only the send time moves)");
+  // Phase 8 (Tusk): In Flight more than 2 min off → the stale manual T-0 itself is replaced by the Launch Library In Flight NET
+  check(r.mission_alerts.liftoff_actual === iso(NEW) && r.mission_alerts.liftoff_source === "ll2" && (r.mission_alerts.liftoff_replaced || {}).manual === iso(T0), `stale manual T-0 replaced by the LL In Flight NET ${iso(NEW)} (got ${r.mission_alerts.liftoff_actual}, ${r.mission_alerts.liftoff_source})`);
   if (disp) {
     const e = await watch("re-dispatched watch (manual T-0 unedited, In Flight)", () => ({ n: 16, status: "In Flight", date: iso(NEW) }), { start: NEW + 30000, send_at: disp.send_at, r });
     check(e.sent && near(e.at, NEW + 90000), `re-dispatched watch sends the booster-catch warning at ${iso(NEW + 90000)} (got ${e.at || "no send"})`);

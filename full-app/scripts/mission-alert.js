@@ -557,6 +557,21 @@ async function syncFromChecker(opts = {}) {
       alerts.liftoff_source = "ll2";
       changed = true;
     }
+  } else if (current.status === "inflight" && current.date && isManualLiftoff(alerts) && Number.isInteger(alerts.flight) && (!Number.isInteger(current.n) || current.n === alerts.flight)) {
+    // PREVIEW (full-app) stale manual T-0 (Tusk, on e8e701d): once Launch Library says In Flight, a hand-entered T-0 more than
+    // 2 min off is replaced by the Launch Library In Flight NET, so the date gate, the liftoff display and every other reader of
+    // the T-0 are not left on the stale time. A manual T-0 within 2 min is kept. Only In Flight: Go, Hold, TBD / TBC, or before
+    // liftoff never touch a manual T-0. The replaced value is kept in liftoff_replaced (audit; cleared on rollover).
+    const net = Date.parse(current.date), man = Date.parse(resolveLiftoff(alerts) || "");
+    if (Number.isFinite(net) && Number.isFinite(man) && Math.abs(net - man) > LIVE_SLIP_MS) {
+      const iso = new Date(net).toISOString(), ov = alerts.overrides || {};
+      alerts.liftoff_replaced = { manual: new Date(man).toISOString(), from: ov.liftoff_actual ? "overrides.liftoff_actual" : "liftoff_actual", by: iso, at: new Date(nowMs).toISOString(), reason: "Launch Library In Flight, manual T-0 more than 2 min off" };
+      if (ov.liftoff_actual) { delete ov.liftoff_actual; if (ov.liftoff_source === "manual") delete ov.liftoff_source; }
+      alerts.liftoff_actual = iso;
+      alerts.liftoff_source = "ll2";
+      changed = true;
+      console.log(`mission-alert: stale manual T-0 ${alerts.liftoff_replaced.manual} replaced by the Launch Library In Flight NET ${iso}`);
+    }
   }
 
   const already = { ...(prev.mission_alerts_dispatched || {}), ...(current.mission_alerts_dispatched || {}), ...(alerts.dispatched || {}) };
@@ -568,13 +583,15 @@ async function syncFromChecker(opts = {}) {
   const timing = Object.fromEntries([...SCHEDULED].map((k) => [k, liveTiming(alerts, liveCur, k)]));
   const lift = Object.values(timing).map((d) => d && d.liftoff).find(Boolean);
   const effAlerts = lift ? { ...alerts, liftoff_actual: lift, overrides: { ...(alerts.overrides || {}), liftoff_actual: undefined } } : alerts;
-  const pending = {}; // re-timed: only an identical send_at counts as already dispatched
-  for (const k of Object.keys(already)) if (!(lift && SCHEDULED.has(k))) pending[k] = already[k];
-  const effDispatched = lift ? {} : alerts.dispatched;
+  // re-timed (live slip, or this flight's stale manual T-0 was replaced): only an identical send_at counts as already dispatched
+  const retimed = !!(lift || alerts.liftoff_replaced);
+  const pending = {};
+  for (const k of Object.keys(already)) if (!(retimed && SCHEDULED.has(k))) pending[k] = already[k];
+  const effDispatched = retimed ? Object.fromEntries(Object.entries(alerts.dispatched || {}).filter(([k]) => !SCHEDULED.has(k))) : alerts.dispatched;
   const due = dueScheduled({ ...effAlerts, dispatched: effDispatched }, nowMs, pending).filter((ev) => {
     const d = timing[ev.key];
     if (d && d.hold) { console.log(`mission-alert: ${ev.key} not dispatched — ${d.hold}`); return false; }
-    if (lift && already[ev.key] === ev.send_at) return false; // this new time was already dispatched
+    if (retimed && already[ev.key] === ev.send_at) return false; // this new time was already dispatched
     if (d && d.liftoff) console.log(`mission-alert: ${ev.key} ${d.reason}`);
     return true;
   });

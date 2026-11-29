@@ -309,17 +309,28 @@ const liftoffHist = (at = LIFTOFF) => [{
     road.mission_alerts.overrides.booster_soon = { title: "🎯 Catch upcoming", body: "Tune in" };
     const { row } = await send(road, { key: "booster_soon", now: nowFn(T0 + 95000) });
     check(row.verdict === "dry_run" && row.title === "🎯 Catch upcoming" && row.body === "Tune in", `manual title/body override wins (${row.title})`);
-    const manual = baseRoad();
-    manual.mission_alerts.liftoff_actual = LIFTOFF;
-    manual.mission_alerts.liftoff_source = "manual";
-    await MA.syncFromChecker({
-      road: manual,
-      current: { n: 15, status: "inflight", date: new Date(T0 + 40 * 60000).toISOString() },
-      now: T0 + 40 * 60000 + 95000,
-      dispatch: async () => {},
-      writeRoad: () => {},
-    });
-    check(manual.mission_alerts.liftoff_actual === LIFTOFF && manual.mission_alerts.liftoff_source === "manual", "manual liftoff is not overwritten by a later LL2 time");
+    // NARROWED (preview full-app, Phase 8, Tusk): a manual liftoff is never overwritten on Go / before In Flight / Hold / TBD,
+    // and is kept when In Flight agrees within 2 min. Only In Flight more than 2 min off replaces it (next block).
+    for (const [st, dMs] of [["confirmed", 40 * 60000], ["confirmed", -10 * 60000], ["hold", 40 * 60000], ["tbc", 40 * 60000], ["net", 40 * 60000], ["inflight", 60000], ["inflight", 120000], ["inflight", -110000]]) {
+      const manual = baseRoad();
+      manual.mission_alerts.liftoff_actual = LIFTOFF;
+      manual.mission_alerts.liftoff_source = "manual";
+      await MA.syncFromChecker({
+        road: manual,
+        current: { n: 15, status: st, date: new Date(Date.parse(LIFTOFF) + dMs).toISOString() },
+        now: Date.parse(LIFTOFF) + 40 * 60000 + 95000,
+        dispatch: async () => {},
+        writeRoad: () => {},
+      });
+      check(manual.mission_alerts.liftoff_actual === LIFTOFF && manual.mission_alerts.liftoff_source === "manual", `manual liftoff is not overwritten by LL2 ${st} ${Math.round(dMs / 1000)} s off`);
+    }
+    // In Flight more than 2 min off a stale manual T-0 → replaced by the Launch Library In Flight NET (preview full-app, Phase 8)
+    const stale = baseRoad();
+    stale.mission_alerts.liftoff_actual = LIFTOFF;
+    stale.mission_alerts.liftoff_source = "manual";
+    const inflightAt = new Date(Date.parse(LIFTOFF) + 40 * 60000).toISOString();
+    await MA.syncFromChecker({ road: stale, current: { n: 15, status: "inflight", date: inflightAt }, now: Date.parse(inflightAt) + 95000, dispatch: async () => {}, writeRoad: () => {} });
+    check(stale.mission_alerts.liftoff_actual === inflightAt && stale.mission_alerts.liftoff_source === "ll2" && stale.mission_alerts.liftoff_replaced && stale.mission_alerts.liftoff_replaced.manual === LIFTOFF, `stale manual liftoff (40 min off) is replaced by the LL2 In Flight NET (${stale.mission_alerts.liftoff_actual})`);
   }
 
   // ── 14. dispatch request shape: ref main, inputs match mission-alert.yml, stubbed fetch ──

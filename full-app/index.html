@@ -77,15 +77,15 @@ f();if(mq&&mq.addEventListener)mq.addEventListener("change",f);window.__vStandal
 
 <!-- Firebase + notification logic: must load BEFORE app.js, since app.js
      checks window.STNotify as soon as it starts up -->
-<script defer src="notifications.js?a61ccd8"></script><!-- preview stub: no Firebase -->
-<script defer src="scripts/cleanup.js?a61ccd8"></script>
-<script defer src="scripts/flightlog.js?a61ccd8"></script>
-<script defer src="scripts/handover.js?a61ccd8"></script>
-<script defer src="scripts/road-pick.js?a61ccd8"></script>
-<script defer src="scripts/move-route.js?a61ccd8"></script>
-<script defer src="scripts/photo-marks.js?a61ccd8"></script>
-<script defer src="scripts/photo-gate.js?a61ccd8"></script>
-<script defer src="scripts/road-rules.js?a61ccd8"></script>
+<script defer src="notifications.js?64afeb3"></script><!-- preview stub: no Firebase -->
+<script defer src="scripts/cleanup.js?64afeb3"></script>
+<script defer src="scripts/flightlog.js?64afeb3"></script>
+<script defer src="scripts/handover.js?64afeb3"></script>
+<script defer src="scripts/road-pick.js?64afeb3"></script>
+<script defer src="scripts/move-route.js?64afeb3"></script>
+<script defer src="scripts/photo-marks.js?64afeb3"></script>
+<script defer src="scripts/photo-gate.js?64afeb3"></script>
+<script defer src="scripts/road-rules.js?64afeb3"></script>
 
 <!-- No pinch-zoom-out bounce: the iOS elastic pinch shrinks the whole page (header included) and springs back.
      touch-action stops the pinch on modern iOS; the gesture* listeners cover Safari/home-screen mode.
@@ -103,6 +103,6 @@ f();if(mq&&mq.addEventListener)mq.addEventListener("change",f);window.__vStandal
 </script>
 
 <!-- Babel compiles this once the deferred scripts above have run (on DOMContentLoaded) -->
-<script type="text/babel" src="app.js?a61ccd8"></script>
+<script type="text/babel" src="app.js?64afeb3"></script>
 </body>
 </html>
