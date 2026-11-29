@@ -49,6 +49,11 @@ const NOT_DONE = [
   ["static", "Ship 43", "Ship 43 fired all six engines in a short static fire that was aborted."],
   ["raptor", "Ship 43", "Engine installation under way since 26 Oct."],
   ["raptor", "Booster 23", "Booster 23 is having all 33 Raptors installed."],
+  // the modal “may” (uncertainty) still blocks, also next to the month May
+  ["raptor", "Ship 43", "Engines may be installed by 18 May"],
+  ["raptor", "Ship 43", "Ship 43 may have all engines installed by May"],
+  ["static", "Booster 23", "Booster 23 may complete a 33-engine static fire."],
+  ["cryo", "Ship 43", "Ship 43 completed two cryo proof tests but may need a third."],
 ];
 const roadD = { archive: { 17: { entries: NOT_DONE.map(([box, , text], i) => ({ box, text, date: "20 Nov", when: Date.parse("2026-11-20T12:00:00Z") + i })) } } };
 for (const [box, vehicle, text] of NOT_DONE) {
@@ -56,6 +61,19 @@ for (const [box, vehicle, text] of NOT_DONE) {
   out.push({ text, what: w, tiers: t });
   check(w === null && t === null, `not done → no compact line: "${text}"${t ? ` (got ${JSON.stringify(t[0])})` : ""}`);
 }
+// Month May (Scripto, Phase 7): the month name must not block compaction — a completed line dated in May compacts exactly
+// like the same line dated in October. Only the modal “may” blocks (cases above).
+const roadM = (date, iso) => ({ archive: { 18: { entries: [{ box: "raptor", text: "x", date, when: Date.parse(iso) }] } } });
+for (const [text, date, iso, month] of [
+  ["Engines installed by 18 May", "18 May", "2026-05-18T12:00:00Z", "May"],
+  ["Engines installed by 18 May 2026", "18 May", "2026-05-18T12:00:00Z", "May"],
+  ["Engines installed by 18 Oct", "18 Oct", "2026-10-18T12:00:00Z", "October"], // control: same line, another month
+]) {
+  const t = F.pastCompactTiers(roadM(date, iso), 18, { box: "raptor", vehicle: "Ship 43", text });
+  out.push({ text, tiers: t });
+  check(t && t[0] === `Engine installation\nCompleted by ${month}`, `completed line dated in ${month} compacts: "${text}" → ${JSON.stringify(t && t[0])}`);
+}
+check(F.pastCompactWhat("raptor", "Engines installed by May", "Ship 43") !== null, "“installed by May” (month, no day) is not blocked by the month name");
 // Every live F14 / F15 past box still compacts (the summaries in road.json)
 try {
   const live = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "road.json"), "utf8"));

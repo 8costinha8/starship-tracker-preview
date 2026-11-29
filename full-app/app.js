@@ -2923,7 +2923,12 @@ const PAST_DONE = {
   raptor: /\b(?:installed|ready with all|all \d+ (?:raptors|engines) (?:in|installed))\b/i,
   static: /\b(?:completed?|fired|conducted|performed)\b|^\d+ static fires? ·/i,
 };
-const pastIsDone = (box, t) => !PAST_NOT_DONE.test(t) && !!PAST_DONE[box] && PAST_DONE[box].test(t);
+// The month May is not the modal “may”: mask it before the not-done test (“installed by 18 May”, “May 18”, “by May”, “May 2026”,
+// “early / mid / late May”), so a completed line dated in May compacts like any other month. “may be / may have / may slip”
+// (uncertainty) is never masked and still keeps the live wording.
+const PAST_MONTH_MAY = /\b(\d{1,2}(?:st|nd|rd|th)?\s+)May\b|\bMay(?=\s*(?:\d|,|\.|$))|\b((?:in|by|since|until|till|through|during|of|from|early|mid|late|end of)[\s-]+)May\b/gi;
+const pastMaskMonth = (t) => String(t).replace(PAST_MONTH_MAY, (m, d, w) => (d || w || "") + "<month>");
+const pastIsDone = (box, t) => !PAST_NOT_DONE.test(pastMaskMonth(t)) && !!PAST_DONE[box] && PAST_DONE[box].test(t);
 function pastCompactWhat(box, text, vehicle) {
   let t = String(text || "").trim();
   if (vehicle) t = t.replace(new RegExp("^" + String(vehicle).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+"), "");
