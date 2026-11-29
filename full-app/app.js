@@ -1642,7 +1642,7 @@ function NextFlightCard({ f, checkedAt, road, children }) {
     <section className="next" aria-label={`${status === "inflight" ? "Current" : status === "done" ? "Latest" : "Next"} flight: Flight ${f.n}`}>
       <div className="next-top">
         <Countdown flight={f} road={road} />
-        <WatchLiveBadge flight={f} now={now} done={missionComplete(road, f.n)} />
+        <WatchLiveBadge flight={f} now={now} done={missionComplete(road, f.n, f, now)} />
       </div>
       <div className="next-title"><span className="t-word">Starship Flight</span><span className="t-num">{f.n || "—"}</span></div>
       <dl className="facts">
@@ -2901,7 +2901,7 @@ const pastOrd = (d) => { const k = Number(d), t = k % 100; return k + (t >= 11 &
 const pastMonthOf = (day) => PAST_MONTHS[String(day || "").split(" ")[1]] || "";
 const pastDayNum = (day) => String(day || "").split(" ")[0];
 function pastLastDay(text) { const all = String(text || "").match(/\d{1,2}\s+[A-Z][a-z]{2}\b/g); return all && all.length ? all[all.length - 1] : ""; }
-const PAST_EVENT_WORD = { cryo: /\bcryo/i, raptor: /\bRaptor|\bengines?\b/i, static: /static fire/i };
+const PAST_EVENT_WORD = { cryo: /\bcryo/i, raptor: /\bRaptor|\bengines?\b/i, static: /static fire|\bfired\b/i };
 function pastEntryDay(road, n, box, vehicle) {
   const a = road && road.archive && road.archive[n], v = String(vehicle || "");
   if (!v) return "";
@@ -2921,6 +2921,9 @@ function pastCompactWhat(box, text, vehicle) {
     let k = (t.match(/^At least (\d+)/i) || [])[1];
     if (k) return [`At least ${PAST_WORDNUM[k] ? PAST_WORDNUM[k].toLowerCase() : k} rounds of Cryo tests`, `${k}+ rounds of Cryo tests`, `${k}+ Cryo tests`];
     if (/two back-to-back .*then its third/i.test(t)) return ["Three rounds of Cryo tests", "3 rounds of Cryo tests", "3 Cryo tests"];
+    // F16-style: "completed two cryo proof tests at Massey's", "completed one extended cryo proof test"
+    const c = t.match(/\b(one|two|three|four|five|six|\d+)(?: back-to-back| extended| full)? cryo(?:genic)?(?: proof)? tests?\b/i);
+    if (c) { const k = Number(c[1]) || Number(Object.keys(PAST_WORDNUM).find((x) => PAST_WORDNUM[x].toLowerCase() === c[1].toLowerCase())); if (k) return k === 1 ? ["One round of Cryo tests", "1 round of Cryo tests", "1 Cryo test"] : [`${PAST_WORDNUM[k] || k} rounds of Cryo tests`, `${k} rounds of Cryo tests`, `${k} Cryo tests`]; }
     return null;
   }
   if (box === "raptor") {
@@ -2933,8 +2936,10 @@ function pastCompactWhat(box, text, vehicle) {
     let m = t.match(/^(\d+) static fires?\b/i);
     if (m) { const k = Number(m[1]); return [`${PAST_WORDNUM[k] || k} static fire${k === 1 ? "" : "s"}`, `${k} static fire${k === 1 ? "" : "s"}`, `${k} static fire${k === 1 ? "" : "s"}`]; }
     if (/fired one Raptor, then all six/i.test(t)) return ["One engine, then all six fired", "1 engine, then all 6", "1, then 6 engines"];
-    m = t.match(/full-duration (\d+)-engine static fire/i);
-    if (m) return [`Full-duration ${m[1]}-engine static fire`, `${m[1]}-engine static fire`, `${m[1]}-engine fire`];
+    m = t.match(/(full-duration )?(\d+)-engine static fire/i); // F16-style too: "completed a 33-engine static fire"
+    if (m) return m[1] ? [`Full-duration ${m[2]}-engine static fire`, `${m[2]}-engine static fire`, `${m[2]}-engine fire`] : [`${m[2]}-engine static fire`, `${m[2]}-engine static fire`, `${m[2]}-engine fire`];
+    m = t.match(/^fired all (six|\d+) (?:Raptor )?(?:engines|Raptors)\b/i); // F16-style: "Ship 43 fired all six engines."
+    if (m) { const k = Number(m[1]) || 6; return [`All ${m[1].toLowerCase()} engines fired`, `All ${k} engines fired`, `All ${k} fired`]; }
     return null;
   }
   return null;
@@ -3497,7 +3502,7 @@ function heroMissionLines(road, n, f, now) {
     }
   }
   if (lifted === false) return [];
-  const para = composeHeroParagraph(heroOutcomeItems(road, n), road);
+  const para = composeHeroParagraph(heroOutcomeItems(road, n, f, t), road);
   return para ? [para] : [];
 }
 // The hero's structured outcomes for flight n (manual road.hero_lines win, a pending stage is upgraded by a later auto
@@ -3506,21 +3511,34 @@ function heroMissionLines(road, n, f, now) {
 // lifts off. heroMissionLines still hides every line until liftoff; missionComplete reads these same filtered stage results.
 // A result within the 60s skew window still counts. Manual hero_lines still win. General rule for every flight.
 const HERO_LIFTOFF_SKEW_MS = 60000;
-function heroLiftoffMs(road, n) {
-  const a = road && road.mission_alerts;
-  if (!a || Number(a.flight) !== Number(n)) return NaN;
-  const ms = Date.parse(a.liftoff_actual || "");
+// PREVIEW (full-app) fallback: liftoff_actual is written by the 15-min checker, but the browser already knows liftoff from
+// Launch Library (the hero's own flight f: status inflight/done → f.date is T-0, the same rule as heroLiftIso). Until the
+// checker writes liftoff_actual, the gate uses that Launch Library liftoff, so a pre-flight recap cannot come back for the
+// first ~15–20 min after liftoff. lift = the LL2 flight object, or a liftoff ISO string (heroLiftIso). liftoff_actual wins.
+function heroLl2LiftoffMs(n, lift, now) {
+  if (!lift) return NaN;
+  if (typeof lift === "string") { const ms = Date.parse(lift); return Number.isFinite(ms) ? ms : NaN; }
+  if (Number(lift.n) !== Number(n) || !lift.date) return NaN;
+  const t = Number.isFinite(now) ? now : (typeof nowMs === "function" ? nowMs() : Date.now());
+  const st = typeof effectiveStatus === "function" ? effectiveStatus(lift, t) : lift.status;
+  if (st !== "inflight" && st !== "done") return NaN;
+  const ms = Date.parse(lift.date);
   return Number.isFinite(ms) ? ms : NaN;
+}
+function heroLiftoffMs(road, n, lift, now) {
+  const a = road && road.mission_alerts;
+  const ms = a && Number(a.flight) === Number(n) ? Date.parse(a.liftoff_actual || "") : NaN;
+  return Number.isFinite(ms) ? ms : heroLl2LiftoffMs(n, lift, now);
 }
 function isPreLiftoffHeroResult(item, liftoffMs) {
   if (!item || item.kind !== "result" || !Number.isFinite(liftoffMs)) return false;
   const at = Date.parse(item.at || "");
   return Number.isFinite(at) && at < liftoffMs - HERO_LIFTOFF_SKEW_MS;
 }
-function heroOutcomeItems(road, n) {
+function heroOutcomeItems(road, n, lift, now) {
   const pickLatest = (arr) => arr.slice().sort((a, b) => (Date.parse(b.at || "") || 0) - (Date.parse(a.at || "") || 0))[0];
   const autoItems = [];
-  const liftoffMs = heroLiftoffMs(road, n);
+  const liftoffMs = heroLiftoffMs(road, n, lift, now);
   for (const u of heroSourceLines(road, n)) {
     for (const o of extractHeroOutcomes(u.line, road)) {
       const item = { ...o, at: u.at, name: o.name || defaultHeroVehicleNames(road)[o.stage] };
@@ -3563,15 +3581,15 @@ function heroOutcomeItems(road, n) {
 // air · Watch now" pill becomes a plain "Flight N lifted off" line with the launch date/time (same fix2 tiers).
 // One stage still open (or no result yet) keeps the live UI. Manual override wins: road.box_overrides[n].missionComplete
 // (true = complete now, false = keep live). Checkers, pushes and road.json write paths are not touched.
-function stageResults(road, n) {
-  const list = (heroOutcomeItems(road, n) || []).filter((o) => o && o.kind === "result" && (o.clause || o.line));
+function stageResults(road, n, lift, now) {
+  const list = (heroOutcomeItems(road, n, lift, now) || []).filter((o) => o && o.kind === "result" && (o.clause || o.line));
   return { booster: list.some((o) => o.stage === "booster"), ship: list.some((o) => o.stage === "ship") };
 }
-function missionComplete(road, n) {
+function missionComplete(road, n, lift, now) {
   if (!road || n == null) return false;
   const ov = typeof boxOverrides === "function" ? boxOverrides(road, n) : null;
   if (ov && typeof ov.missionComplete === "boolean") return ov.missionComplete;
-  const r = stageResults(road, n);
+  const r = stageResults(road, n, lift, now);
   return r.booster && r.ship;
 }
 const doneLineOf = (n) => `Flight ${n} lifted off`;
@@ -4691,7 +4709,7 @@ function UpdatesFeed({ road, wide, shown, onBack, scrollRef, onPhotoTap, peekOpe
     ? <div className="fdiv" id={`fsec-${r.section.n}`} key={"f" + r.section.n}><span><b>{`Flight ${r.section.n}`}</b>{(r.section.flown || r.section.next) && <> <i>·</i> </>}{r.section.flown
         ? <><span className={"fdiv-" + r.section.flown.outcome}>{OUTCOME_LABEL[r.section.flown.outcome] || r.section.flown.outcome}</span> <i>·</i> {ukStamp(new Date(r.section.flown.day).toISOString(), false, true)}</>
         : r.section.next ? <span className="fdiv-next">Next flight</span> : null}</span></div>
-    : r.empty ? null : ((q) => q && <ErrorBoundary key={r.post.id} where={"feed:" + r.post.id}><FeedPost p={q} onPhotoTap={onPhotoTap} idx={idx} st={dateSt && dateSt.id === q.id ? dateSt : null} /></ErrorBoundary>)(r.post.flight === road.flight ? r.post : settledFeedPost(r.post, road, FLIGHTS, missionComplete(road, r.post.flight))); // a flight that is over never renders live (B, D)
+    : r.empty ? null : ((q) => q && <ErrorBoundary key={r.post.id} where={"feed:" + r.post.id}><FeedPost p={q} onPhotoTap={onPhotoTap} idx={idx} st={dateSt && dateSt.id === q.id ? dateSt : null} /></ErrorBoundary>)(r.post.flight === road.flight ? r.post : settledFeedPost(r.post, road, FLIGHTS, missionComplete(road, r.post.flight, r.post.flight === road.flight ? heroLiftIso : null))); // a flight that is over never renders live (B, D)
   if (!posts.length) return null;
   return (
     <aside className="feed-pane" aria-label="Updates feed" aria-hidden={!wide && !shown}>
@@ -4703,7 +4721,7 @@ function UpdatesFeed({ road, wide, shown, onBack, scrollRef, onPhotoTap, peekOpe
         </header>
         <div className="feed-list">
           {Number.isInteger(road && road.flight) && (
-            <RoadFlightSection flight={road.flight} items={curItems} open={curOpen} onToggle={() => setCurOpen(!curOpen)} deckReady={deckReady} live={livePost} liveDone={livePost ? missionComplete(road, road.flight) : false} liftIso={livePost ? liftoffIsoFor(road, road.flight, FLIGHTS, heroLiftIso) : null}>
+            <RoadFlightSection flight={road.flight} items={curItems} open={curOpen} onToggle={() => setCurOpen(!curOpen)} deckReady={deckReady} live={livePost} liveDone={livePost ? missionComplete(road, road.flight, heroLiftIso) : false} liftIso={livePost ? liftoffIsoFor(road, road.flight, FLIGHTS, heroLiftIso) : null}>
               {curPosts.filter((r, i) => i !== liveIdx).map(renderRow)}
             </RoadFlightSection>
           )}
