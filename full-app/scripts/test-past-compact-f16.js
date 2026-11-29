@@ -31,6 +31,40 @@ check(F.pastCompactWhat("cryo", "Booster 22 completed its first full cryo test."
 check(F.pastCompactTiers({ archive: { 16: { entries: [] } } }, 16, { box: "static", vehicle: "Ship 43", text: "Ship 43 fired all six engines." }) === null, "no real date → no compact line (live wording kept)");
 // in-progress / unknown wording → no compact line
 check(F.pastCompactWhat("raptor", "Engine installation under way since 26 Oct.", "Ship 43") === null, "in-progress wording is never reworded as complete");
+// Safety (Tusk, on 8bb79cd): planned / preparing / scrubbed / aborted / in-progress updates must never become a compact
+// "… / Completed by <month>" line. Exact examples plus close variants. Each must return no compact line (live wording kept).
+const NOT_DONE = [
+  ["cryo", "Ship 44", "Ship 44 is preparing for two cryo proof tests"],
+  ["static", "Booster 23", "Booster 23 preparing for a 33-engine static fire"],
+  ["static", "Booster 23", "Booster 23's 33-engine static fire was scrubbed."],
+  ["static", "Ship 43", "Ship 43 fired all six engines but the static fire was aborted early."],
+  ["static", "Booster 23", "Booster 23 33-engine static fire aborted early."],
+  ["cryo", "Ship 44", "Ship 44 will undergo two cryo proof tests at Massey's."],
+  ["cryo", "Booster 24", "Booster 24 is scheduled for two cryo proof tests."],
+  ["cryo", "Ship 44", "Ship 44 began two cryo proof tests at Massey's."],
+  ["cryo", "Ship 44", "Two cryo proof tests planned for Ship 44."],
+  ["static", "Booster 23", "Booster 23 is set to attempt a 33-engine static fire."],
+  ["static", "Booster 23", "Road closed ahead of Booster 23's 33-engine static fire."],
+  ["static", "Ship 43", "Ship 43 static fire of all six engines scrubbed."],
+  ["static", "Ship 43", "Ship 43 fired all six engines in a short static fire that was aborted."],
+  ["raptor", "Ship 43", "Engine installation under way since 26 Oct."],
+  ["raptor", "Booster 23", "Booster 23 is having all 33 Raptors installed."],
+];
+const roadD = { archive: { 17: { entries: NOT_DONE.map(([box, , text], i) => ({ box, text, date: "20 Nov", when: Date.parse("2026-11-20T12:00:00Z") + i })) } } };
+for (const [box, vehicle, text] of NOT_DONE) {
+  const w = F.pastCompactWhat(box, text, vehicle), t = F.pastCompactTiers(roadD, 17, { box, vehicle, text });
+  out.push({ text, what: w, tiers: t });
+  check(w === null && t === null, `not done → no compact line: "${text}"${t ? ` (got ${JSON.stringify(t[0])})` : ""}`);
+}
+// Every live F14 / F15 past box still compacts (the summaries in road.json)
+try {
+  const live = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "road.json"), "utf8"));
+  for (const n of ["14", "15"]) for (const it of ((live.archive[n] || {}).summary || {}).items || []) {
+    if (!["cryo", "raptor", "static"].includes(it.box)) continue;
+    const t = F.pastCompactTiers(live, n, it);
+    check(!!t, `F${n} ${it.vehicle} ${it.box} still compact: ${JSON.stringify(t && t[0])}`);
+  }
+} catch (e) { console.log("(road.json not present: live F14/F15 check skipped)"); }
 console.log(JSON.stringify(out, null, 1));
 console.log(`${fail ? "❌" : "✅"} ${pass} passed, ${fail} failed (offline)`);
 process.exit(fail ? 1 : 0);

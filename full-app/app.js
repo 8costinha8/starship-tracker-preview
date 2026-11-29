@@ -2913,9 +2913,21 @@ function pastEntryDay(road, n, box, vehicle) {
   }
   return best;
 }
+// PREVIEW (full-app) safety: compact wording reads as DONE ("… / Completed by <month>"), so it is only built from completed
+// wording. Planned / preparing / scrubbed / aborted / in-progress phrasing never compacts (the live wording is kept), and each
+// box needs its own completion evidence (a completion verb, or the frozen summary forms "· last <date>", "installed by",
+// "N static fires · <dates>"). Generic, never keyed on a flight.
+const PAST_NOT_DONE = /\b(?:prepar\w*|plan(?:s|ned|ning)?|will|going to|set to|ahead of|upcoming|scheduled|expected|target\w*|awaiting|waiting|await\w*|scrub\w*|abort\w*|cancel\w*|delay\w*|postpon\w*|stood down|called off|attempt\w*|tr(?:y|ies|ied|ying) to|under ?way|in progress|ongoing|began|begins?|beginning|start\w*|heading|heads? (?:to|for)|rolled (?:out|back)|rolling|moved? to|arriv\w*|NET|not yet|no visible|unconfirmed|reportedly|may|might|could|hope\w*|aim\w*|partial|short|having|being|getting)\b/i;
+const PAST_DONE = {
+  cryo: /\b(?:completed?|passed|finished|done)\b|·\s*last\b/i,
+  raptor: /\b(?:installed|ready with all|all \d+ (?:raptors|engines) (?:in|installed))\b/i,
+  static: /\b(?:completed?|fired|conducted|performed)\b|^\d+ static fires? ·/i,
+};
+const pastIsDone = (box, t) => !PAST_NOT_DONE.test(t) && !!PAST_DONE[box] && PAST_DONE[box].test(t);
 function pastCompactWhat(box, text, vehicle) {
   let t = String(text || "").trim();
   if (vehicle) t = t.replace(new RegExp("^" + String(vehicle).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+"), "");
+  if (!pastIsDone(box, t)) return null; // planned / preparing / scrubbed / aborted / in progress: keep the live wording
   if (box === "cryo") {
     if (/first full cryo/i.test(t)) return ["First full Cryo test", "1st full Cryo test", "1st full Cryo test"];
     let k = (t.match(/^At least (\d+)/i) || [])[1];
