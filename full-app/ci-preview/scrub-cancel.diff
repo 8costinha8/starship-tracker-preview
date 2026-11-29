@@ -1,0 +1,88 @@
+diff --git a/scripts/mission-alert.js b/scripts/mission-alert.js
+index 4e2dbdd..c4e18d1 100644
+--- a/scripts/mission-alert.js
++++ b/scripts/mission-alert.js
+@@ -86,6 +86,24 @@ function isAborted(alerts, key) {
+   const ov = (alerts.overrides && alerts.overrides[key]) || {};
+   return ov.skip === true || ov.abort === true;
+ }
++// PREVIEW (full-app) scrub-cancel: a scheduled pre-event warning (booster_soon / deorbit_soon) is skipped when the live
++// Launch Library status for THIS flight says it has not lifted off at the T-0 the timeline uses: a Hold, a scrub back to
++// TBD / TBC, or Go with T-0 slipped later (a recycle). No road.json edit needed. Lifted off (In Flight / Success / Failure /
++// Partial Failure) never vetoes; Go at the same T-0 (Launch Library can lag liftoff by a few minutes) never vetoes; no live
++// data → no veto (unchanged behaviour). live = { n, status (LL2 abbrev or the checker's mapped status), date (LL2 net) }.
++const LIVE_SLIP_MS = 2 * 60 * 1000;
++const LIVE_STATUS = { "Go": "confirmed", "TBC": "net", "TBD": "tbc", "Hold": "hold", "In Flight": "inflight", "Deployed": "inflight", "Success": "done", "Failure": "done", "Partial Failure": "done" };
++function liveVeto(alerts, live, key) {
++  if (!alerts || !live || !SCHEDULED.has(key)) return null;
++  if (Number.isInteger(live.n) && Number.isInteger(alerts.flight) && live.n !== alerts.flight) return null; // another flight's record
++  const st = LIVE_STATUS[live.status] || String(live.status || "").toLowerCase();
++  if (!st || st === "inflight" || st === "done") return null;
++  const lo = Date.parse(resolveLiftoff(alerts) || ""), net = Date.parse(live.date || "");
++  if (st === "hold") return `Launch Library shows a hold for Flight ${alerts.flight}`;
++  if (st === "tbc" || st === "net") return `Launch Library shows Flight ${alerts.flight} as ${live.status} (scrubbed / no launch time)`;
++  if (Number.isFinite(lo) && Number.isFinite(net) && net > lo + LIVE_SLIP_MS) return `Launch Library T-0 slipped to ${new Date(net).toISOString()} (timeline T-0 ${new Date(lo).toISOString()}) — scrub / recycle`;
++  return null;
++}
+ function resultText(key, outcome, flight) {
+   const table = RESULT_TEXT[key];
+   if (!table || !outcome) return null;
+@@ -335,6 +353,13 @@ async function sendMissionAlert(opts = {}) {
+         if (!liftoff) return skip("missing liftoff_actual");
+         if (key === "booster_soon" && isTooLateBoosterSoon(liftoff, now())) return skip("booster_soon too late (>T+5)");
+       }
++      // PREVIEW scrub-cancel: read the live Launch Library status right before firing (no road.json edit needed)
++      if (alerts && typeof opts.liveStatus === "function") {
++        let live = null;
++        try { live = await opts.liveStatus(flight); } catch (e) { log(`mission-alert ${key}: live status unavailable (${e.message}) — timeline only`); }
++        const v = liveVeto(alerts, live, key);
++        if (v) return skip(`${key} cancelled: ${v}`);
++      }
+     }
+     const copy = copyFor(alerts || { template: DEFAULT_TEMPLATE }, key, outcome, flight);
+     if (!copy) return skip(RESULT_KEYS.has(key) ? "missing or unknown outcome" : "missing alert text");
+@@ -479,7 +504,9 @@ async function syncFromChecker(opts = {}) {
+   }
+ 
+   const already = { ...(prev.mission_alerts_dispatched || {}), ...(current.mission_alerts_dispatched || {}), ...(alerts.dispatched || {}) };
+-  const due = dueScheduled(alerts, nowMs, already);
++  // PREVIEW scrub-cancel: the checker's own Launch Library read (current) vetoes dispatching a scheduled warning
++  const veto = (key) => liveVeto(alerts, { n: current.n, status: current.status, date: current.date }, key);
++  const due = dueScheduled(alerts, nowMs, already).filter((ev) => { const v = veto(ev.key); if (v) console.log(`mission-alert: ${ev.key} not dispatched — ${v}`); return !v; });
+   const dispatched = [];
+   for (const ev of due) {
+     if (typeof opts.dispatch === "function") {
+@@ -573,6 +600,16 @@ async function firestoreTokenCount() {
+ }
+ 
+ // CI entry (env from mission-alert.yml). deps are injectable for offline tests.
++// PREVIEW scrub-cancel: live Launch Library status for flight n (same endpoint and flight pick as the checker). null on error.
++async function liveStatusFromLL2(n, fetchFn = (typeof fetch === "function" ? fetch : null)) {
++  if (!fetchFn) return null;
++  const r = await fetchFn("https://ll.thespacedevs.com/2.3.0/launches/upcoming/?search=Starship&limit=10&mode=list");
++  if (!r || !r.ok) return null;
++  const j = await r.json();
++  const nf = require("./next-flight.js");
++  const l = (j.results || []).find((x) => nf.flightNumber(x && x.name) === n);
++  return l ? { n, status: l.status && l.status.abbrev, date: l.net } : null;
++}
+ async function runFromEnv(env = process.env, deps = {}) {
+   const key = String(env.ALERT_KEY || "").trim();
+   const outcome = String(env.ALERT_OUTCOME || "").trim();
+@@ -621,6 +658,7 @@ async function runFromEnv(env = process.env, deps = {}) {
+     roadPath, logPath, save: !dry_run, saveLog: !dry_run,
+     send, log, now: deps.now, sleep: deps.sleep, tick_ms: deps.tick_ms,
+     refreshRoad: deps.refreshRoad || (watching && env.CI ? () => refreshRoadFromMain(root) : undefined),
++    liveStatus: deps.liveStatus || (env.CI ? liveStatusFromLL2 : undefined),
+     claim: claims && claims.claim, claimExists: claims && claims.exists,
+     preview: dry_run ? (deps.preview || previewFor({ countTokens: deps.countTokens || (env.FIREBASE_SERVICE_ACCOUNT ? firestoreTokenCount : null), log })) : undefined,
+     history: ps.readLog(logPath).pushes,
+@@ -654,7 +692,7 @@ module.exports = {
+   KEYS, SCHEDULED, DEFAULT_TEMPLATE, SCHEDULED_TEXT, RESULT_TEXT,
+   parseTPlus, alertAt, resolveLiftoff, isManualLiftoff, resolvedEvent, isAborted,
+   resultText, copyFor, rollover, dueScheduled, emptyAlerts, ownKey,
+-  sendMissionAlert, syncFromChecker, dispatchMissionAlert, refreshRoadFromMain,
++  sendMissionAlert, syncFromChecker, liveVeto, liveStatusFromLL2, dispatchMissionAlert, refreshRoadFromMain,
+   timelineAt, normOutcome, confirmSource, normMode, waitUntilDue, claimTag, gitClaims, previewFor, runFromEnv,
+ };
+ 

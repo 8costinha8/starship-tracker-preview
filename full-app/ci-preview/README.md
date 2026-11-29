@@ -13,3 +13,11 @@ and this preview repo is not the production repo (8costinha8/starship-tracker wa
    fallbacks. The workflow is workflow_dispatch only. `validate.mjs --offline` no longer reports K6-annual-cron.
 
 `rehearsal-fixes.diff` is the exact change. No notifications were sent; test-push.js / send-oneoff.js were not run.
+
+3. Scrub-cancel (`scripts/mission-alert.js`, from Tusk's wet dress of 1356ce3): with booster_soon already dispatched and
+   road.json not edited, a scrub / abort / hold still sent "🎯 Booster catch in 5 min". Now `liveVeto` checks the live
+   Launch Library status for that flight: the watcher reads it right before firing (`liveStatusFromLL2`, CI only) and the
+   15-min checker uses its own LL2 read before dispatching. Hold, TBD/TBC, or Go with T-0 more than 2 min later than the
+   timeline's T-0 → skipped. Lifted off, Go at the same T-0 (LL2 lag), or no live data → unchanged (still sends).
+   Test: `scripts/test-scrub-cancel.js` (offline dry_run; unfixed code fires in all 4 failing cases, fixed cancels; 10/10).
+   Exact change: `scrub-cancel.diff`.
