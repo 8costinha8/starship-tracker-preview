@@ -1,0 +1,49 @@
+diff --git a/.github/workflows/mission-alert.yml b/.github/workflows/mission-alert.yml
+index 2595af0..af8ea26 100644
+--- a/.github/workflows/mission-alert.yml
++++ b/.github/workflows/mission-alert.yml
+@@ -48,12 +48,9 @@ on:
+         description: "Do everything except send a real push"
+         type: boolean
+         default: false
+-  schedule:
+-    # Flight 15 Ship 42 deorbit watcher (14 Nov, UTC = UK). Late cron is fine: the watcher just
+-    # has to start before ~20:18. They pass flight 15 explicitly.
+-    # WARNING: cron has no year field, so these REPEAT EVERY 14 NOVEMBER. Remove them after Flight 15.
+-    - cron: "35 19 14 11 *"
+-    - cron: "50 19 14 11 *"
++  # PREVIEW (full-app) rehearsal fix: the two Flight 15 Ship 42 deorbit-watcher crons ("35 19 14 11 *", "50 19 14 11 *")
++  # were removed. Cron has no year field, so they would have fired again every 14 November with flight 15 / deorbit_soon.
++  # Flight 15 flew on 13 Nov 2026. A future watcher is dispatched (workflow_dispatch) with its own flight and key.
+ 
+ permissions:
+   contents: write
+@@ -72,9 +69,9 @@ jobs:
+         env:
+           # claimtest never gets the Firebase secret (FCM hard-disabled for the CI claim test)
+           FIREBASE_SERVICE_ACCOUNT: ${{ inputs.key != 'claimtest' && secrets.FIREBASE_SERVICE_ACCOUNT || '' }}
+-          ALERT_KEY: ${{ github.event_name == 'schedule' && 'deorbit_soon' || inputs.key }}
+-          ALERT_MODE: ${{ github.event_name == 'schedule' && 'watch' || inputs.mode }}
+-          ALERT_FLIGHT: ${{ github.event_name == 'schedule' && '15' || inputs.flight }}
++          ALERT_KEY: ${{ inputs.key }}
++          ALERT_MODE: ${{ inputs.mode }}
++          ALERT_FLIGHT: ${{ inputs.flight }}
+           ALERT_OUTCOME: ${{ inputs.outcome }}
+           SEND_AT: ${{ inputs.send_at }}
+           SOURCE_URL: ${{ inputs.source_url }}
+diff --git a/scripts/push-policy.js b/scripts/push-policy.js
+index 05a1b4d..930546d 100644
+--- a/scripts/push-policy.js
++++ b/scripts/push-policy.js
+@@ -142,6 +142,11 @@ function classify(n, ctx0 = {}) {
+   const milestone = !!type;
+   if (!type) type = minorType(t);
+   let vehicle = vehicleOf(t, vehicles, ctx0);
++  // PREVIEW (full-app) rehearsal fix: the T-60 "📡 Livestream ready" body names no vehicle or flight, so vehicleOf fell back to
++  // "starship" and every flight shared one key (starship|livestream|<day>). staleCheck then treated Flight 16's alert as already
++  // pushed because of Flight 15's sent 13 Nov row. Key it on the flight it is for (F16|livestream|<day>) when the caller knows it;
++  // a repeat for the SAME flight on the same day is still a duplicate. Generic for every flight.
++  if (type === "livestream" && Number.isInteger(ctx0.flight) && vehicle === "starship") vehicle = `F${ctx0.flight}`;
+   const date = ukDay(n.at || n.sent_at);
+   const out = { vehicle, type, milestone, rank: milestone ? 100 : MINOR_RANK[type] || 1, date, key: `${vehicle}|${type}|${date}` };
+   if (type === "launch_date") { // one push per new launch date / time, whichever feed (flight checker, Road card, news) says it first

@@ -142,6 +142,11 @@ function classify(n, ctx0 = {}) {
   const milestone = !!type;
   if (!type) type = minorType(t);
   let vehicle = vehicleOf(t, vehicles, ctx0);
+  // PREVIEW (full-app) rehearsal fix: the T-60 "📡 Livestream ready" body names no vehicle or flight, so vehicleOf fell back to
+  // "starship" and every flight shared one key (starship|livestream|<day>). staleCheck then treated Flight 16's alert as already
+  // pushed because of Flight 15's sent 13 Nov row. Key it on the flight it is for (F16|livestream|<day>) when the caller knows it;
+  // a repeat for the SAME flight on the same day is still a duplicate. Generic for every flight.
+  if (type === "livestream" && Number.isInteger(ctx0.flight) && vehicle === "starship") vehicle = `F${ctx0.flight}`;
   const date = ukDay(n.at || n.sent_at);
   const out = { vehicle, type, milestone, rank: milestone ? 100 : MINOR_RANK[type] || 1, date, key: `${vehicle}|${type}|${date}` };
   if (type === "launch_date") { // one push per new launch date / time, whichever feed (flight checker, Road card, news) says it first
