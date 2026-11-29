@@ -1,0 +1,55 @@
+{
+  "scripts": {
+    "check-flights": {
+      "at": "2026-11-29T10:01:15.226Z",
+      "status": "ok",
+      "error": null,
+      "consecutive_failures": 0,
+      "last_ok": "2026-11-29T10:01:15.226Z"
+    },
+    "check-road": {
+      "at": "2026-11-29T08:00:35.138Z",
+      "status": "ok",
+      "error": null,
+      "consecutive_failures": 0,
+      "last_ok": "2026-11-29T08:00:35.138Z"
+    }
+  },
+  "updated": "2026-11-29T10:01:15.226Z",
+  "status": "ok",
+  "consecutive_failures": 0,
+  "alert": false,
+  "last_error": {
+    "at": "2026-11-28T19:00:39.132Z",
+    "error": "Command failed: git commit -m \"Auto: Road to Flight 16 — card details updated (no push)\""
+  },
+  "committed_at": "2026-11-29T10:01:15.226Z",
+  "render_check": {
+    "at": "2026-11-29T06:00:39.482Z",
+    "status": "failed",
+    "failures": 3,
+    "items": [
+      "[render-tense] Road card Cryo tests · Ship 43: \"Back inside Mega Bay 2 after an overnight roll from Massey's.\" has no verb (fragment)",
+      "[render-tense] Road card Raptor engines · Ship 43: \"Due to receive all six Raptor 3 engines at Mega Bay 2.\" has no verb (fragment)",
+      "[render-tense] Flight Log raptor Ship 43 26 Oct: \"Due to receive all six Raptor 3 engines at Mega Bay 2.\" has no verb (fragment)"
+    ]
+  },
+  "sources": {
+    "ll2": {
+      "at": "2026-11-29T10:01:15.226Z",
+      "status": "ok",
+      "error": null,
+      "consecutive_failures": 0,
+      "last_ok": "2026-11-29T10:01:15.226Z"
+    }
+  },
+  "missed_runs_24h": 0,
+  "alert_reasons": [],
+  "coverage": {
+    "at": "2026-11-29T07:30:22.766Z",
+    "ok": true,
+    "error": null,
+    "gaps": 0,
+    "items": []
+  }
+}
