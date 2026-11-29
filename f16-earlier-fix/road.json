@@ -3210,35 +3210,12 @@
         "beatDate": ""
       },
       {
-        "id": "pill-PAD-pad-f16-r2",
-        "box": "pad",
-        "vehicle": "Pad 2",
-        "vehicleId": "PAD",
-        "flight": 16,
-        "label": "28 Nov",
-        "text": "Work continued on Pad 1.",
-        "url": "https://x.com/RGVaerialphotos/status/2126775393306968158",
-        "links": 1,
-        "at": "2026-11-28",
-        "endAt": "2026-11-28",
-        "sources": [
-          {
-            "url": "https://x.com/RGVaerialphotos/status/2126775393306968158"
-          }
-        ],
-        "sourceId": "x-2126775393306968158",
-        "sourceDate": "28 Nov",
-        "cardId": "rtf-pad-pad",
-        "beatId": "x-2126775393306968158",
-        "beatDate": "28 Nov"
-      },
-      {
         "id": "pill-PAD-pad-f16-r1",
         "box": "pad",
         "vehicle": "Pad 2",
         "vehicleId": "PAD",
         "flight": 16,
-        "label": "19 Nov",
+        "label": "From 19 Nov",
         "text": "Pad 2 work has resumed.",
         "url": "https://x.com/TrackingTheSB/status/2123269690457780726",
         "links": 1,
@@ -3306,11 +3283,11 @@
         "vehicle": "Pad 2",
         "vehicleId": "PAD",
         "flight": 15,
-        "label": "10–14 Nov",
+        "label": "13–14 Nov",
         "text": "Pad 2 chopsticks raised back after inspection.",
         "url": "https://x.com/LabPadre/status/2121493937852473798",
         "links": 1,
-        "at": "2001-11-10",
+        "at": "2001-11-13",
         "endAt": "2001-11-14",
         "sources": [
           {
