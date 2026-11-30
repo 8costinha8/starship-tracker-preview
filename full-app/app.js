@@ -588,6 +588,36 @@ const DONE_GRACE_MS = 2 * 60 * 60 * 1000;
 // Safety net if the log never gets the flight: a finished flight stops showing
 // on the top card this long after liftoff anyway.
 const DONE_MAX_MS = 24 * 60 * 60 * 1000;
+// PREVIEW (full-app) hand-off, every flight N → N+1 (Tusk / Scripto, 30 Nov): once Launch Library gives the top card's flight
+// its result (Success / Partial Failure / Failure) and the usual post-liftoff grace (DONE_GRACE_MS, the same moment the hero and
+// the Road hand over) is over, the app logs it itself, in memory, the way the story writer (scripts/check-flights.js) would:
+// FLIGHTS gets { n, date, pad, block, booster, ship, outcome } with the story = the final hero paragraph (same 15 Nov rule,
+// never a written summary) and no invented headline. Nothing is written anywhere; a real FLIGHTS entry always wins. From then
+// on the existing rules apply unchanged: the flight is in the Flight Log (compact past wording as is), the top card moves to
+// N+1 (TBC until Launch Library lists it), and the Road rolls over (scripts/handover.js roll). Only the next flight after the
+// newest logged one is ever logged this way; never keyed on a flight number.
+// The top card's flight after the hand-off rule: logs a finished flight with its result (memory only), then a logged flight
+// past its grace never stays on the top card — N+1 (TBC) until Launch Library's next lookup lists it.
+function heroAfterHandoff(liveNext, road, now = nowMs()) {
+  logFlightFromResult(liveNext, road, now);
+  const handedOff = !!(liveNext && !liveNext.placeholder && isLaunched(liveNext.n) && isFinishedLaunch(liveNext.n, liveNext.status, liveNext.date, now));
+  return (!handedOff && liveNext) || placeholderFlight(LAST_LOGGED_N + 1);
+}
+function logFlightFromResult(d, road, now = nowMs()) {
+  if (!d || d.placeholder || !Number.isInteger(d.n) || d.status !== "done" || !OUTCOME_LABEL[d.outcome]) return false;
+  if (d.n !== LAST_LOGGED_N + 1 || FLIGHTS.some((f) => f.n === d.n)) return false;
+  const lo = heroLiftoffMs(road, d.n, d, now), t0 = Number.isFinite(lo) ? lo : Date.parse(d.date || "");
+  if (!Number.isFinite(t0) || now - t0 < DONE_GRACE_MS) return false;
+  const own = road && Number(road.flight) === d.n ? (road.vehicles || []).map((v) => String(v).toUpperCase()) : [];
+  let story = "";
+  try { story = (heroMissionLines(road, d.n, d, now) || [])[0] || ""; } catch { story = ""; }
+  FLIGHTS.push({ n: d.n, date: new Date(t0).toISOString(), pad: d.pad || "", block: d.block || "",
+    booster: d.booster || own.find((v) => /^B\d+$/.test(v)) || "", ship: d.ship || own.find((v) => /^S\d+$/.test(v)) || "",
+    outcome: d.outcome, headline: "", highlights: "", story,
+    photo: { thumb: "images/rtf-placeholder.jpg", gallery: [] }, auto_logged: true }); // its Road photos / placeholder until real photos are added
+  LAST_LOGGED_N = d.n;
+  return true;
+}
 
 // True when the card should refresh every 5 minutes (see HOT_TTL_MS).
 function isHot(d, now = nowMs()) {
@@ -3639,11 +3669,16 @@ const isMilestoneItem = (p) => !!(p && p.cat && /^feed-(?:flight|notice)$/.test(
 const isHandoverEntry = (item) => !!(item && (item.kind === "notice" || (item.cat && item.cat.id === "feed-notice") || /^(notice-)/.test(item.id || (item.h && item.h.id) || "")));
 if (typeof window !== "undefined") window.ST_NOW = () => nowMs();
 if (typeof window !== "undefined") window.ST_LAUNCH = (n) => { const f = FLIGHTS.find((x) => x.n === n); return f && f.date && Date.parse(f.date) <= nowMs() ? f.date : null; }; // Launch date box: past tense once the flight is logged // FL.boxes "today" follows the app clock (sim / launch-day mock)
-function roadForHero(road, heroN) {
+function roadForHero(road, heroN, fleet) {
   const H = typeof window !== "undefined" ? window.RoadHandover : null;
   if (!road || !H || !Number.isInteger(road.flight) || !Number.isInteger(heroN) || heroN <= road.flight || !isLaunched(road.flight)) return road;
   const now = new Date(nowMs()).toISOString();
-  return H.roll(road, heroN - 1, { updated: window.RoadFlightLog ? window.RoadFlightLog.ukDay(now) : road.updated, updatedAt: now });
+  const rolled = H.roll(road, heroN - 1, { updated: window.RoadFlightLog ? window.RoadFlightLog.ukDay(now) : road.updated, updatedAt: now });
+  // PREVIEW hand-off: the new flight's vehicles and their registry events (data/vehicles.json, the same mapping Page 2 uses for
+  // the flight after) fill the rolled Road until the checker's own rollover lands; no registry → the plain roll, as before.
+  if (!fleet || !rolled || rolled === road || typeof fleetRoad !== "function") return rolled;
+  const withFleet = fleetRoad(rolled, fleet, rolled.flight);
+  return withFleet === rolled ? rolled : H.syncStatuses(withFleet);
 }
 // Road to Flight N page: only cards backed by a trusted X post, in sections by flight (newest flight first).
 function buildFeed(road) {
@@ -4804,8 +4839,9 @@ function StarshipTracker() {
   const pending = React.useRef(null);
   const now = useNow(false);
   const { flight: liveNext, checkedAt, settled: nextSettled } = useNextFlight();
-  const nextFlight = liveNext || placeholderFlight(LAST_LOGGED_N + 1);
-  const road = React.useMemo(() => roadForHero(rawRoad, nextFlight.n), [rawRoad, nextFlight.n]); // rolls over with the top card
+  const nextFlight = heroAfterHandoff(liveNext, rawRoad, now); // PREVIEW hand-off (logFlightFromResult)
+  const handoffFleet = useFleet(); // PREVIEW hand-off: the next flight's vehicles for the rolled Road
+  const road = React.useMemo(() => roadForHero(rawRoad, nextFlight.n, handoffFleet), [rawRoad, nextFlight.n, handoffFleet]); // rolls over with the top card
 
   const heroLogged = isLaunched(nextFlight.n); // the top card still shows a logged flight (its result): not repeated in the log below
   const flights = logList(nextFlight.n);
