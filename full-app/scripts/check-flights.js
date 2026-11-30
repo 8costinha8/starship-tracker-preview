@@ -355,12 +355,14 @@ async function run(deps) {
   }
   // 1. Get the real, current next-flight data (same source app.js uses)
   // PREVIEW p19: through the shared Launch Library cache + cap (scripts/ll2-cache.js) when deps.ll2Store is given (live runs).
-  // reuse: < 4 min old in the 5-min window, < 8 min outside it (p20); cap reached → cached data; a 429 / backoff / error keeps the last good data but this
+  // 5-min window: pacing (p21 — fresh by default, reuse the previous tick's reading only when ≥ 8 calls this hour, never twice in
+  // a row); outside it: < 8 min reuse. Cap fully used → cached data only: this tick makes no push and saves nothing (p21); cap reached → cached data; a 429 / backoff / error keeps the last good data but this
   // run makes no push and saves nothing (same as "Launch Library unavailable").
   const LC = require("./ll2-cache.js");
   const ll2Get = async (url) => {
     if (!deps.ll2Store) return deps.fetchJson(url);
-    const r = await LC.get(url, { store: deps.ll2Store, fetchJson: deps.ll2FetchOnce || deps.fetchJson, now, maxAgeMs: LC.maxAgeForCadence(tick.cadence), log: console.log });
+    const r = await LC.get(url, { store: deps.ll2Store, fetchJson: deps.ll2FetchOnce || deps.fetchJson, now, ...LC.optsFor(tick.cadence, "check-flights"), log: console.log });
+    if (r.source === "cap-cache") { const e = new Error(`Launch Library cap reached (${LC.LL2_CAP_PER_HOUR}/h) — cached data only, no push this tick`); e.ll2Cache = r.source; e.capOnly = true; throw e; }
     if (r.source === "429-cache" || r.source === "backoff-cache" || r.source === "error-cache") { const e = new Error(`Launch Library ${r.source} (last good data kept, no push this run)`); e.ll2Cache = r.source; throw e; }
     return r.data;
   };
@@ -368,6 +370,10 @@ async function run(deps) {
   try {
     json = await ll2Get(LL2_ENDPOINT);
   } catch (err) {
+    if (err && err.capOnly) { // p21: the hourly cap, not an outage — no push on stale data, no watchdog warning
+      if (deps.stampRun) { try { await deps.stampRun(new Date(now()).toISOString()); } catch {} }
+      console.log(`${err.message}.`); return { notification: null, capCache: true };
+    }
     if (deps.health) { try { deps.health.noteSource("ll2", false, err); } catch {} }
     // the run DID happen: stamp it so the next run does not count an LL2 outage as missed runs
     if (deps.stampRun) { try { await deps.stampRun(new Date(now()).toISOString()); } catch {} }

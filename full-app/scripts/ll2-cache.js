@@ -1,9 +1,12 @@
 /* PREVIEW (full-app) p19 (Scripto 18:13 UK): ONE shared Launch Library cache + rate cap for check-flights, check-road and the
    mission-alert watcher. State = { calls: [ISO…], entries: { <url>: { at, json } }, backoffUntil, last429 }.
    - ≤ LL2_CAP_PER_HOUR (10) network calls per rolling hour across all three (call timestamps live in the shared state);
-   - a cached response younger than maxAgeMs is reused: maxAgeForCadence(5) = FRESH_WINDOW_MS = 4 min inside the 5-min launch
-     window / hold (p20, Scripto 18:57 UK: so a tick 5 min after the last one always reads the network), maxAgeForCadence(15) =
-     FRESH_OUTSIDE_MS = 8 min outside it;
+   - outside the 5-min launch window (cadence 15): a cached response younger than FRESH_OUTSIDE_MS (8 min) is reused;
+   - inside it (cadence 5) PACING (p21, Scripto 19:04 UK, option a; replaces p20's 4-min reuse), via optsFor(5, caller) → { pace }:
+     fetch fresh by default; reuse the cached reading only when the rolling-hour network count is ≥ PACE_RESERVE_AT (8, i.e. 2
+     slots kept in reserve) AND it is ≤ PACE_MAX_AGE_MS (5m30s, the previous tick's) old AND this caller did not reuse (or fall
+     back to cache) on its previous tick. The per-caller last decision lives in the shared state (s.pace[caller]) and is written
+     in the same transaction as the cap check. Cap fully used (10) → the existing stale fallback (cap-cache);
    - NOT used by the mission-alert watcher: its live hold/scrub veto reads Launch Library directly, outside this cache and cap
      (p20 B1, Tusk 5675762) — a veto must never act on reused or cap-cached data;
    - cap reached → cached data; HTTP 429 → backoffUntil = now + Retry-After (default 15 min), last good data kept, never throws
@@ -11,8 +14,11 @@
    Store: where saved state already lives — Firestore app-state/ll2-cache in CI (firestoreStore); a JSON file for local / tests.
    Live data is never committed. */
 const fs = require("fs"), path = require("path");
-const LL2_CAP_PER_HOUR = 10, CAP_WINDOW_MS = 3600e3, FRESH_WINDOW_MS = 4 * 60e3, FRESH_OUTSIDE_MS = 8 * 60e3, DEFAULT_BACKOFF_MS = 15 * 60e3;
-const maxAgeForCadence = (cadence) => (Number(cadence) === 5 ? FRESH_WINDOW_MS : FRESH_OUTSIDE_MS);
+const LL2_CAP_PER_HOUR = 10, CAP_WINDOW_MS = 3600e3, FRESH_OUTSIDE_MS = 8 * 60e3, DEFAULT_BACKOFF_MS = 15 * 60e3;
+const PACE_RESERVE_AT = 8, PACE_MAX_AGE_MS = 5.5 * 60e3; // p21 pacing (5-min window only)
+// inside the window: no age-based reuse (maxAge 0) — pacing decides; outside: 8-min reuse
+const maxAgeForCadence = (cadence) => (Number(cadence) === 5 ? 0 : FRESH_OUTSIDE_MS);
+const optsFor = (cadence, caller) => (Number(cadence) === 5 ? { maxAgeMs: 0, pace: String(caller || "checker") } : { maxAgeMs: FRESH_OUTSIDE_MS });
 const blank = () => ({ calls: [], entries: {}, backoffUntil: null });
 const tidy = (s, now) => { s = s && typeof s === "object" ? s : blank(); s.calls = (Array.isArray(s.calls) ? s.calls : []).filter((c) => { const t = Date.parse(c); return Number.isFinite(t) && now - t < CAP_WINDOW_MS; }); s.entries = s.entries && typeof s.entries === "object" ? s.entries : {}; return s; };
 // Every store has update(fn): an atomic read-modify-write. fn(raw) → { write: <state>|null, result } and must be pure (a
@@ -43,12 +49,20 @@ function liveStore() {
 }
 const retryMs = (err) => { const v = err && (err.retryAfter != null ? err.retryAfter : null); if (v == null || v === "") return DEFAULT_BACKOFF_MS; const n = Number(v); if (Number.isFinite(n)) return Math.max(0, n * 1000); const d = Date.parse(v); return Number.isFinite(d) ? Math.max(0, d - Date.now()) : DEFAULT_BACKOFF_MS; };
 // → { data, source: "network"|"fresh-cache"|"cap-cache"|"backoff-cache"|"429-cache"|"error-cache", ageMs }
-async function get(url, { store, fetchJson, now = Date.now, maxAgeMs = 0, log = () => {} } = {}) {
+async function get(url, { store, fetchJson, now = Date.now, maxAgeMs = 0, pace = null, log = () => {} } = {}) {
   if (!store || typeof fetchJson !== "function") throw new Error("ll2-cache: store and fetchJson are required");
   const t = now(); const update = updateOf(store);
   // one atomic step: read the shared state, check fresh cache / backoff / cap, and record the call timestamp if we take a slot
   const d = await update((raw) => {
     const s = tidy(raw, t), e = s.entries[url] || null;
+    if (pace) { // p21 pacing: decide + record this caller's decision in one transaction
+      s.pace = s.pace && typeof s.pace === "object" ? s.pace : {};
+      const prev = s.pace[pace] && s.pace[pace].last, mark = (last) => { s.pace[pace] = { last, at: new Date(t).toISOString(), url }; };
+      if (s.backoffUntil && t < Date.parse(s.backoffUntil)) { mark("cache"); return { write: s, result: { kind: "backoff-cache", e, until: s.backoffUntil } }; }
+      if (s.calls.length >= LL2_CAP_PER_HOUR) { mark("cache"); return { write: s, result: { kind: "cap-cache", e, n: s.calls.length } }; }
+      if (s.calls.length >= PACE_RESERVE_AT && e && t - Date.parse(e.at) <= PACE_MAX_AGE_MS && prev !== "reuse" && prev !== "cache") { mark("reuse"); return { write: s, result: { kind: "paced-cache", e, n: s.calls.length } }; }
+      mark("network"); s.calls.push(new Date(t).toISOString()); return { write: s, result: { kind: "network", e } };
+    }
     if (e && maxAgeMs > 0 && t - Date.parse(e.at) < maxAgeMs) return { write: null, result: { kind: "fresh-cache", e } };
     if (s.backoffUntil && t < Date.parse(s.backoffUntil)) return { write: null, result: { kind: "backoff-cache", e, until: s.backoffUntil } };
     if (s.calls.length >= LL2_CAP_PER_HOUR) return { write: null, result: { kind: "cap-cache", e, n: s.calls.length } };
@@ -57,6 +71,7 @@ async function get(url, { store, fetchJson, now = Date.now, maxAgeMs = 0, log = 
   const e = d.e;
   const cached = (source) => { if (!e) { const err = new Error(`Launch Library ${source.replace("-cache", "")}: no cached data yet`); err.ll2Cache = source; throw err; } return { data: JSON.parse(e.json), source, ageMs: t - Date.parse(e.at) }; };
   if (d.kind === "fresh-cache") return cached("fresh-cache");
+  if (d.kind === "paced-cache") { log(`Launch Library: ${d.n} calls in the last hour — pacing: previous tick's reading reused (≤ 5m30s old)`); return cached("paced-cache"); }
   if (d.kind === "backoff-cache") { log(`Launch Library: backing off until ${d.until} (HTTP 429) — cached data`); return cached("backoff-cache"); }
   if (d.kind === "cap-cache") { log(`Launch Library: ${d.n} calls in the last hour (cap ${LL2_CAP_PER_HOUR}) — cached data`); return cached("cap-cache"); }
   try {
@@ -74,4 +89,4 @@ async function get(url, { store, fetchJson, now = Date.now, maxAgeMs = 0, log = 
     throw err;
   }
 }
-module.exports = { LL2_CAP_PER_HOUR, CAP_WINDOW_MS, FRESH_WINDOW_MS, FRESH_OUTSIDE_MS, maxAgeForCadence, DEFAULT_BACKOFF_MS, get, memoryStore, fileStore, firestoreStore, liveStore };
+module.exports = { LL2_CAP_PER_HOUR, CAP_WINDOW_MS, FRESH_OUTSIDE_MS, PACE_RESERVE_AT, PACE_MAX_AGE_MS, maxAgeForCadence, optsFor, DEFAULT_BACKOFF_MS, get, memoryStore, fileStore, firestoreStore, liveStore };

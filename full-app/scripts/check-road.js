@@ -773,7 +773,7 @@ const SOURCES = [
       state.ll2At = Date.now();
       const LL2U = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?search=Starship&limit=5&mode=detailed";
       // PREVIEW p19: shared Launch Library cache + cap (ll2-cache.js) when a store is set (live runs); cap / 429 → cached data
-      const j = LL2_CTX.store ? (await require("./ll2-cache.js").get(LL2U, { store: LL2_CTX.store, fetchJson: (u) => fetchJson(u, { tries: 1 }), now: LL2_CTX.now, maxAgeMs: LL2_CTX.maxAgeMs, log: (m) => console.log(`• ${m}`) })).data : await fetchJson(LL2U);
+      const j = LL2_CTX.store ? (await require("./ll2-cache.js").get(LL2U, { store: LL2_CTX.store, fetchJson: (u) => fetchJson(u, { tries: 1 }), now: LL2_CTX.now, maxAgeMs: LL2_CTX.maxAgeMs, pace: LL2_CTX.pace || null, log: (m) => console.log(`• ${m}`) })).data : await fetchJson(LL2U);
       const launch = (j.results || []).find((l) => Number((l.name.match(/Flight\s*(\d+)/i) || [])[1]) === road.flight);
       if (launch && (launch.net || launch.status)) state.ll2Next = { n: road.flight, status: launch.status && launch.status.abbrev, date: launch.net, precision: (launch.net_precision && launch.net_precision.abbrev) || "", at: new Date().toISOString() };
       return ((launch && launch.updates) || []).map((u) => {
@@ -1396,15 +1396,15 @@ async function run(opts = {}) {
   const prevState = await deps.loadState();
   // PREVIEW p19 cadence gate (same checker-cadence.js as check-flights): decided from local road.json + saved state only, BEFORE
   // any git sync, X, xAI or Launch Library call. A skipped tick saves nothing. CHECKER_FORCE=1 always runs.
-  let ll2MaxAgeMs = 0;
+  let ll2Opts = { maxAgeMs: 0 };
   { let road0 = {}; try { road0 = JSON.parse(fs.readFileSync(roadPath, "utf8")); } catch {}
     const st0 = prevState || {}, nf = readNextFlight(opts.handoffPath, st0, road0, clock0()) || {};
     const ma = road0.mission_alerts || {}, liftoffAt = ma.liftoff_actual && Number(ma.flight) === Number(nf.n != null ? nf.n : road0.flight) ? ma.liftoff_actual : null;
     const tick = require("./checker-cadence.js").shouldRunTick({ now: clock0(), t0: nf.date, holdActive: nf.status === "Hold", liftoffAt, lastRunAt: st0.lastRunAt });
-    ll2MaxAgeMs = require("./ll2-cache.js").maxAgeForCadence(tick.cadence); // p20: < 4 min in the 5-min window, < 8 min outside
+    ll2Opts = require("./ll2-cache.js").optsFor(tick.cadence, "check-road"); // p21: pacing in the 5-min window, < 8 min reuse outside
     if (process.env.CHECKER_FORCE !== "1" && !tick.run) { console.log(`Cadence: ${tick.reason} — no X, xAI or Launch Library call this tick.`); return { skipped: true, cadence: tick.cadence, reason: tick.reason, road: road0, changes: [], notifications: [] }; }
     console.log(`Cadence: ${tick.reason}.`); }
-  LL2_CTX = { store: opts.ll2Store !== undefined ? opts.ll2Store : deps.ll2Store || null, now: clock0, maxAgeMs: ll2MaxAgeMs };
+  LL2_CTX = { store: opts.ll2Store !== undefined ? opts.ll2Store : deps.ll2Store || null, now: clock0, ...ll2Opts };
   // A queued run checks out the commit it was dispatched at, which can be behind main by the
   // time it starts (the run before it may have pushed). Catch up first so the commit rebases cleanly.
   if (mode === "live" && !opts.roadPath) syncToMain(log);

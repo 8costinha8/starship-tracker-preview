@@ -11,7 +11,8 @@ const LIST = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?search=Starsh
 const launch = (abbrev = "Go", net = iso(T0)) => ({ name: "Starship | Flight 16", url: "mock://f16", net, status: { abbrev }, net_precision: { abbrev: "SEC" }, pad: { name: "Orbital Launch Pad 2" }, rocket: { configuration: { variant: "V3" } } });
 const quiet = async (f) => { const lg = console.log; console.log = () => {}; try { return await f(); } finally { console.log = lg; } };
 (async () => {
-  check(LC.LL2_CAP_PER_HOUR === 10 && LC.FRESH_WINDOW_MS === 4 * M && LC.FRESH_OUTSIDE_MS === 8 * M && LC.maxAgeForCadence(5) === 4 * M && LC.maxAgeForCadence(15) === 8 * M, "cap 10 calls / rolling hour; reuse < 4 min in the 5-min window, < 8 min outside it");
+  check(LC.LL2_CAP_PER_HOUR === 10 && LC.PACE_RESERVE_AT === 8 && LC.PACE_MAX_AGE_MS === 5.5 * M && LC.FRESH_OUTSIDE_MS === 8 * M && LC.maxAgeForCadence(5) === 0 && LC.maxAgeForCadence(15) === 8 * M
+    && LC.optsFor(5, "check-flights").pace === "check-flights" && LC.optsFor(15, "check-flights").pace === undefined, "cap 10 / rolling hour; 5-min window = pacing (reserve at 8, ≤ 5m30s), < 8 min reuse outside it");
   // 1. check-flights + check-road on one shared store, plus the watcher reading directly every minute, 3 h near launch:
   //    never > 10 cache-routed network calls in any rolling hour; the watcher's reads never touch the store
   { const store = LC.memoryStore(); const net = []; let clock = T0 - 2 * H; let status = "Go";
@@ -22,7 +23,7 @@ const quiet = async (f) => { const lg = console.log; console.log = () => {}; try
     let liveNull = 0, cfErr = 0, storeTouchedByWatcher = 0;
     for (let i = 0; i < 180; i++, clock += M) {
       if (i % 5 === 0) { try { await quiet(() => CF.run(cfDeps())); } catch { cfErr++; } }                                   // check-flights, every 5 min
-      if (i % 5 === 0) { try { await LC.get(DETAIL, { store, fetchJson, now: () => clock, maxAgeMs: LC.maxAgeForCadence(5) }); } catch {} } // check-road (same job)
+      if (i % 5 === 0) { try { await LC.get(DETAIL, { store, fetchJson, now: () => clock, ...LC.optsFor(5, "check-road") }); } catch {} } // check-road (same job)
       const callsBefore = JSON.stringify(store.peek());
       const v = await MA.liveStatusFromLL2(16, rawFetch, 5000, { store, now: () => clock });                                  // watcher, every minute (a store passed in is ignored)
       if (JSON.stringify(store.peek()) !== callsBefore) storeTouchedByWatcher++;
@@ -35,15 +36,25 @@ const quiet = async (f) => { const lg = console.log; console.log = () => {}; try
     check(pushes.length === 0, `same Launch Library data all along → no push from cached reads (got ${pushes.length})`);
     const s = store.peek(); check(Array.isArray(s.calls) && s.calls.length <= 10 && s.entries[LIST] && s.entries[DETAIL], "call timestamps + one entry per URL live in the shared state");
   }
-  // 2a. inside the 5-min window (cadence 5): < 4 min → cache, ≥ 4 min → network (so a tick 5 min later always reads)
-  { const store = LC.memoryStore(); let n = 0, t = T0; const fj = async () => { n++; return { v: n }; }; const age = LC.maxAgeForCadence(5);
-    await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: age });
-    let r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 3 * M + 59e3, maxAgeMs: age });
-    check(n === 1 && r.source === "fresh-cache", `5-min window: 3m59s later → cached response, no network (calls ${n}, ${r.source})`);
-    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 4 * M, maxAgeMs: age });
-    check(n === 2 && r.source === "network", `5-min window: 4 min later → network (calls ${n}, ${r.source})`);
-    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 9 * M, maxAgeMs: age });
-    check(n === 3 && r.source === "network", `5-min window: the next tick 5 min on → network, never reused (calls ${n}, ${r.source})`); }
+  // 2a. inside the 5-min window: pacing (p21). Fresh by default; reuse the previous tick's reading only at ≥ 8 calls this hour
+  //     and ≤ 5m30s old; never two reuses in a row per caller (tracked in the shared state); cap 10 → stale fallback
+  { const fj = (box) => async () => { box.n++; return { v: box.n }; };
+    const at = (k) => Array.from({ length: k }, (_, i) => new Date(T0 - (i + 1) * 5 * M).toISOString());
+    let box = { n: 0 }, store = LC.memoryStore({ calls: at(7), entries: { [LIST]: { at: new Date(T0 - M).toISOString(), json: '{"v":0}' } } });
+    let r = await LC.get(LIST, { store, fetchJson: fj(box), now: () => T0, ...LC.optsFor(5, "check-flights") });
+    check(r.source === "network" && box.n === 1, `pacing: 7 calls this hour → fresh read even with a 1-min-old reading (${r.source})`);
+    r = await LC.get(LIST, { store, fetchJson: fj(box), now: () => T0 + 5 * M, ...LC.optsFor(5, "check-flights") });
+    check(r.source === "paced-cache" && box.n === 1 && r.ageMs === 5 * M && store.peek().pace["check-flights"].last === "reuse", `pacing: 8 calls + previous tick's reading (5 min old) → reused, decision stored (${r.source}, ${r.ageMs / M} min)`);
+    r = await LC.get(LIST, { store, fetchJson: fj(box), now: () => T0 + 5 * M + 30e3, ...LC.optsFor(5, "check-flights") });
+    check(r.source === "network" && box.n === 2, `pacing: never two reuses in a row → fresh read (${r.source})`);
+    r = await LC.get(LIST, { store, fetchJson: fj(box), now: () => T0 + 5 * M + 30e3 + 5.5 * M + 1000, ...LC.optsFor(5, "check-flights") });
+    check(r.source === "network" && box.n === 3, `pacing: reading 5m31s old → fresh read, not reused (${r.source})`);
+    const s2 = LC.memoryStore({ calls: at(8), entries: { [LIST]: { at: new Date(T0 - 2 * M).toISOString(), json: '{"v":0}' } }, pace: { "check-flights": { last: "reuse" } } });
+    r = await LC.get(LIST, { store: s2, fetchJson: fj(box), now: () => T0, ...LC.optsFor(5, "check-road") });
+    check(r.source === "paced-cache" && s2.peek().pace["check-flights"].last === "reuse" && s2.peek().pace["check-road"].last === "reuse", `pacing is per caller: check-flights' last reuse doesn't block check-road's (${r.source})`);
+    box = { n: 0 }; store = LC.memoryStore({ calls: at(10), entries: { [LIST]: { at: new Date(T0 - 5 * M).toISOString(), json: '{"v":0}' } }, pace: { "check-flights": { last: "reuse" } } });
+    r = await LC.get(LIST, { store, fetchJson: fj(box), now: () => T0, ...LC.optsFor(5, "check-flights") });
+    check(r.source === "cap-cache" && box.n === 0, `pacing: cap fully used (10) → the stale fallback, no network (${r.source})`); }
   // 2b. outside the window (cadence 15): < 8 min → cache, ≥ 8 min → network
   { const store = LC.memoryStore(); let n = 0, t = T0; const fj = async () => { n++; return { v: n }; }; const age = LC.maxAgeForCadence(15);
     await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: age });
