@@ -725,6 +725,8 @@ function effectiveStatus(flight, now = nowMs()) {
 // (road.mission_alerts.liftoff_actual for this flight, already reached). Display only; the hold, re-time and stale-T-0
 // rules (2b1f93a) are unchanged.
 const HOLD_LIKE_LL2 = /^(Hold|TBD|TBC)$/;
+// PREVIEW p16 hold announcement: Launch Library Hold before the old T-0 too → the same "T– Hold" (the countdown no longer ticks to a held T-0)
+const isOnHold = (f, now = nowMs()) => !!(f && f.ll2Status === "Hold" && effectiveStatus(f, now) === "confirmed" && Number.isFinite(Date.parse(f.date || "")));
 const isHeldPastT0 = (f, now = nowMs()) => !!(f && f.ll2Status === "Hold" && effectiveStatus(f, now) === "confirmed" && Number.isFinite(Date.parse(f.date || "")) && now >= Date.parse(f.date));
 // The top card's flight with a confirmed liftoff attached (only while Launch Library still says Hold / TBD / TBC).
 // Confirmed = the checker recorded Launch Library's In Flight (liftoff_source "ll2"), or a hand-entered liftoff more than
@@ -759,7 +761,9 @@ function getMock() {
 const LD_T0 = Date.parse("2026-10-13T22:00:00Z"); // mock liftoff: 23:00 UK time
 const SIM_NOW = { A: "2026-11-03T18:45:00Z", B: "2026-11-12T23:55:00Z", C: "2026-11-13T01:05:00Z", D: "2026-11-13T09:30:00Z",
   // 30 Nov: the hand-off sims open without t= (Flight 16 logged 1 Dec 12:00 UTC, grace over: card and Road on Flight 17)
-  "after-handoff": "2026-12-01T14:30:00Z", "after-handoff-partial": "2026-12-01T14:30:00Z", "after-handoff-failure": "2026-12-01T14:30:00Z" };
+  "after-handoff": "2026-12-01T14:30:00Z", "after-handoff-partial": "2026-12-01T14:30:00Z", "after-handoff-failure": "2026-12-01T14:30:00Z",
+  // p16 hold sims (Flight 16 held at T-0 1 Dec 12:00 UTC): each opens during the hold, without t=
+  "hold-then-resched": "2026-12-01T11:52:00Z", "hold-then-launch": "2026-12-01T12:03:00Z", "hold-then-scrub": "2026-12-01T11:55:00Z", "hold-clears-same-window": "2026-12-01T11:50:00Z" };
 const LD = getMock() === "launchday" ? makeLaunchdayMock() : SIM ? (() => { const q = new URLSearchParams(window.location.search); const b = Date.parse(q.get("t") || SIM_NOW[SIM]), a = Date.now(), r = Number(q.get("rate") || 1); return { now: () => b + (Date.now() - a) * r, jump() {}, rate() {} }; })() : null;
 function makeLaunchdayMock() {
   let base = LD_T0 - 5 * DAY, anchor = Date.now(), rate = 1;
@@ -1664,7 +1668,7 @@ function Countdown({ flight, road }) {
   if (status === "net" && dateOnlyNet(flight)) return <div className="cd"><span className="cd-val">{netDayLabel(flight)}</span></div>;
 
   const rawDiff = new Date(flight.date).getTime() - now;
-  if (isHeldPastT0(flight, now) && rawDiff >= -RESULT_PENDING_AFTER_MS) { // W4: on hold past the old T-0, never "Launching" / T+
+  if (isOnHold(flight, now) && rawDiff >= -RESULT_PENDING_AFTER_MS) { // p16: before or past the held T-0. W4: on hold past the old T-0, never "Launching" / T+
     return (
       <div className="cd" aria-label="Countdown on hold">
         <span className="cd-tag">T–</span>
