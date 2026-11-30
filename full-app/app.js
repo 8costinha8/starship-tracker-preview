@@ -2995,7 +2995,8 @@ function pastSummary(road, n) {
   const raw = items.filter((e) => e && e.text && e.vehicle && e.box !== "date");
   if (!raw.length) return []; // no invented past section when the archive has nothing for this flight
   const row = [...raw.filter((e) => e.box !== "pad" && e.box !== "faa"), pastPadCard(raw.filter((e) => e.box === "pad"), pastFlightSources(road, n, "pad")), pastLicenceCard(raw.filter((e) => e.box === "faa"), pastFlightSources(road, n, "faa"), n)].filter(Boolean)
-    .map((e) => { const o = pastOverride(road, n, e.box); return o ? { ...e, text: o, tiers: [o] } : e; });
+    .map((e) => { const o = pastOverride(road, n, e.box); return o ? { ...e, text: o, tiers: [o] } : e; }); // 30 Nov (Tusk): a manual override wins for every box type, as written
+  // B1 (Tusk, 30 Nov): a manual override wins (15 Nov rule), so its text is shown as written and never re-compacted.
   return row.map((e) => { const ct = pastOverride(road, n, e.box) ? null : pastCompactTiers(road, n, e); return ({ box: e.box, vehicle: e.vehicle, text: ct ? ct[0] : e.text, tiers: ct || e.tiers || pastTiers(e.box, e.text, e.vehicle), label: PAST_LABEL[e.box] || e.box, labels: [PAST_LABEL[e.box] || e.box, ...(PAST_LABEL_SHORT[e.box] ? [PAST_LABEL_SHORT[e.box]] : [])], color: color(e.box), photo: e.photo && e.photo.image ? e.photo : null }); });
 }
 // PREVIEW (full-app): compact "what / when" wording for the past-flight (Flight Log) Road boxes only. Display only: road.json
@@ -3081,12 +3082,9 @@ function pastCompactTiers(road, n, e) {
     }
     return null;
   }
-  if (e.box === "faa") {
-    const d = pastLastDay(e.text);
-    // D3 (Bernardo, 30 Nov): the exact issue date from the entry's own date, day + short month, no year, no leading zero.
-    const dd = d ? `${Number(pastDayNum(d))} ${String(d).split(" ")[1]}` : "";
-    return dd ? [`Launch licence issued ${dd}`, `Licence issued ${dd}`, `Issued ${dd}`] : null;
-  }
+  // D3 (Bernardo, 30 Nov): the past FAA line keeps the exact date, the licence card's own wording from that entry's own date,
+  // day + short month, no year ("Launch licence issued 5 Apr" / "Licence issued 5 Apr" / "Issued 5 Apr"). Never month-only.
+  if (e.box === "faa") return null;
   const what = pastCompactWhat(e.box, e.text, e.vehicle);
   const day = pastLastDay(e.text) || pastEntryDay(road, n, e.box, e.vehicle);
   const mon = pastMonthOf(day);
@@ -3126,7 +3124,7 @@ function pastRoadGroup(road, n, flights, hidden) {
   const cards = sum.filter((e) => cats.some((m) => m.id === e.box)).map((e, i) => ({ id: `past-${n}-${e.box}-${i}`, box: e.box, cat: cat(e.box), vehicle: e.vehicle, text: e.text, iso: null,
     tiers: e.tiers, label: e.label, labels: e.labels, color: e.color, photo: e.photo || null }));
   const lift = liftoffIsoFor(road, n, flights);
-  if (lift && cats.some((m) => m.id === "date")) cards.push({ id: `past-${n}-date`, box: "date", cat: cat("date"), vehicle: null, text: `Flight ${n} lifted off${f.pad ? ` from ${f.pad}` : ""}.`, iso: lift });
+  if (lift && cats.some((m) => m.id === "date")) cards.push({ id: `past-${n}-date`, box: "date", cat: cat("date"), vehicle: null, text: pastOverride(road, n, "date") || `Flight ${n} lifted off${f.pad ? ` from ${f.pad}` : ""}.`, iso: lift }); // a manual override wins here too (Tusk, 30 Nov: every past box)
   return { flight: n, items, cards };
 }
 // Page 1 condensed view of a past group: every card except the Launch date one.

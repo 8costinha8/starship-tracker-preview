@@ -1,6 +1,6 @@
 /* PREVIEW (full-app) test, D3 (Bernardo's pick, 30 Nov): the compact past FAA line on PAST flight cards (Flight Log and
    past-flight Road cards) shows the exact issue date of that entry: "Launch licence issued 5 Apr" (day + short month from the
-   entry's own date, no year, no leading zero), not "Launch licence / Issued in April". No date known → "Launch licence issued"
+   entry's own date, no year), not "Launch licence / Issued in April"; tight space "Licence issued 5 Apr" / "Issued 5 Apr". No date known → "Launch licence issued"
    (never invented). A manual override still wins word for word. The upcoming Road card never calls the past helpers.
    Every flight; offline, nothing fetched, sent or written.
    node scripts/test-past-faa-date.js   (ROOT_DIR=<full-app dir> runs it against another tree's app.js) */
@@ -38,17 +38,16 @@ function app(wantList) {
 const A = app(["pastSummary", "pastCompactTiers"]);
 const base = JSON.parse(fs.readFileSync(path.join(ROOT, "road.json"), "utf8"));
 const FMT = /^Launch licence issued ([1-9]|[12]\d|3[01]) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/;
-// the compact helper on its own: the entry's own date, exact
-for (const [text, want] of [["Launch licence issued 5 Apr", "Launch licence issued 5 Apr"], ["Launch licence issued 05 Apr", "Launch licence issued 5 Apr"],
-  ["Launch licence issued 13 Nov", "Launch licence issued 13 Nov"], ["Launch licence issued 26 Sep 2026", "Launch licence issued 26 Sep"]]) {
+// the compact helper leaves the FAA line alone (Gauge parity 29533b6): the licence card's own exact-date wording is shown
+for (const text of ["Launch licence issued 5 Apr", "Launch licence issued 13 Nov", "Launch licence issued"]) {
   const t = A.pastCompactTiers(base, 99, { box: "faa", vehicle: "Licence", text });
-  check(!!t && t[0] === want && FMT.test(t[0]) && t.every((x) => !/\n|Issued in|\b20\d\d\b/.test(x)), `[faa] ${JSON.stringify(text)} → ${JSON.stringify(t && t[0])} (want ${JSON.stringify(want)}; tiers ${JSON.stringify(t)})`);
+  check(t === null, `[faa] ${JSON.stringify(text)} is not re-compacted (got ${JSON.stringify(t)})`);
 }
-check(A.pastCompactTiers(base, 99, { box: "faa", vehicle: "Licence", text: "Launch licence issued" }) === null, `[faa] no date known → not compacted, stays "Launch licence issued" (no invented date)`);
 // as the past cards get it (Flight Log + past Road cards both read pastSummary)
 for (const n of [15, 14]) {
   const f = A.pastSummary(base, n).find((e) => e.box === "faa");
-  check(!!f && FMT.test(f.text) && !/Issued in/.test(f.tiers.join(" ")), `[F${n}] past FAA line: ${JSON.stringify(f && f.text)} (tiers ${JSON.stringify(f && f.tiers)})`);
+  const dd = f && (f.text.match(FMT) || []).slice(1).join(" ");
+  check(!!f && FMT.test(f.text) && JSON.stringify(f.tiers) === JSON.stringify([`Launch licence issued ${dd}`, `Licence issued ${dd}`, `Issued ${dd}`]), `[F${n}] past FAA line: ${JSON.stringify(f && f.text)} (tiers ${JSON.stringify(f && f.tiers)})`);
   const r = JSON.parse(JSON.stringify(base)); r.box_overrides = { [n]: { faa: { latest: "Licence modified 2 Mar" } } };
   const o = A.pastSummary(r, n).find((e) => e.box === "faa");
   check(!!o && o.text === "Licence modified 2 Mar", `[F${n}] manual override still wins word for word: ${JSON.stringify(o && o.text)}`);

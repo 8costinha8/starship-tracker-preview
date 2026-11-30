@@ -1,6 +1,6 @@
 /* PREVIEW (full-app) test, Tusk B1 (30 Nov): a manual override for a past Road box (road.box_overrides[n][box].latest, 15 Nov
    rule: a manual override wins) is shown word for word on the Flight Log card, never re-compacted; rows with no override keep
-   the compact "what / when" wording. Every box type (30 Nov scope: FAA, Pad, Cryo, Raptor, Static and any other), every
+   the compact "what / when" wording. Every box type, the past Launch date box too (pastRoadGroup) (30 Nov scope: FAA, Pad, Cryo, Raptor, Static and any other), every
    flight; date wording of non-override rows is untouched. Offline, nothing fetched, sent or written.
    node scripts/test-past-override.js   (ROOT_DIR=<full-app dir> runs it against another tree's app.js, e.g. 569c32a) */
 const fs = require("fs"), path = require("path");
@@ -34,7 +34,7 @@ function app(wantList) {
   throw new Error("could not load app.js functions");
 }
 
-const A = app(["pastSummary", "pastOverride"]);
+const A = app(["pastSummary", "pastOverride", "pastRoadGroup"]);
 const base = JSON.parse(fs.readFileSync(path.join(ROOT, "road.json"), "utf8"));
 const rows = (r, n) => A.pastSummary(r, n).map((e) => ({ box: e.box, vehicle: e.vehicle, text: e.text, tiers: e.tiers }));
 const show = (e) => (e ? JSON.stringify(e.text) : "none");
@@ -52,6 +52,15 @@ for (const n of [15, 14]) {
   }
   const cryo = plain.find((e) => e.box === "cryo");
   check(!!cryo && /\n/.test(cryo.text) && /^Completed (?:by|in|on) /m.test(cryo.text.split("\n")[1] || ""), `[F${n}] a row with no override still compacts ("what / when"): ${show(cryo)}`);
+}
+// the past Launch date box (built from the logged liftoff, not from the summary): its override wins too
+for (const n of [15, 14]) {
+  const FLx = [{ n, date: n === 15 ? "2026-11-13T22:47:36Z" : "2026-10-13T23:23:00Z", pad: "Pad 2" }];
+  const g0 = A.pastRoadGroup(base, n, FLx, []), d0 = g0 && g0.cards.find((c) => c.box === "date");
+  const r = JSON.parse(JSON.stringify(base)); r.box_overrides = { [n]: { date: { latest: "Launch date override 7 Mar" } } };
+  const g = A.pastRoadGroup(r, n, FLx, []), d = g && g.cards.find((c) => c.box === "date");
+  check(!!d0 && !!d && d.text === "Launch date override 7 Mar" && d.iso === d0.iso, `[F${n} date] override wins on the past Launch date box, as written (${d && JSON.stringify(d.text)}; was ${d0 && JSON.stringify(d0.text)})`);
+  check(!!g && JSON.stringify(g.cards.filter((c) => c.box !== "date").map((c) => c.text)) === JSON.stringify(g0.cards.filter((c) => c.box !== "date").map((c) => c.text)), `[F${n} date] no other box changes`);
 }
 console.log(`\n${fail ? "❌" : "✅"} ${pass} passed, ${fail} failed (offline — nothing fetched, sent or written)`);
 process.exit(fail ? 1 : 0);
