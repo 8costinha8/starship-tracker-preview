@@ -341,6 +341,16 @@ function liveDeps() {
 // Returns { notification, current } (used by scripts/test-flights.js).
 async function run(deps) {
   const now = deps.now || (() => Date.now());
+  // PREVIEW p18 cadence (option C): 5 min near launch / during a hold, 15 min otherwise. Decided from the saved state only (next
+  // flight's T-0, hold, liftoff) BEFORE any Launch Library or xAI call; a skipped tick saves nothing. CHECKER_FORCE=1 always runs.
+  const prev0 = await deps.loadState();
+  if (process.env.CHECKER_FORCE !== "1") {
+    let liftoffAt = null;
+    try { const ma = prev0 && deps.readRoad ? (deps.readRoad() || {}).mission_alerts : null; if (ma && Number(ma.flight) === Number(prev0.n) && ma.liftoff_actual) liftoffAt = ma.liftoff_actual; } catch {}
+    const tick = require("./checker-cadence.js").shouldRunTick({ now: now(), t0: prev0 && prev0.date, holdActive: !!(prev0 && (prev0.status === "hold" || prev0.raw === "Hold")), liftoffAt, lastRunAt: prev0 && prev0.lastRunAt });
+    if (!tick.run) { console.log(`Cadence: ${tick.reason} — no Launch Library or xAI call this tick.`); return { notification: null, skipped: true, cadence: tick.cadence, reason: tick.reason }; }
+    console.log(`Cadence: ${tick.reason}.`);
+  }
   // 1. Get the real, current next-flight data (same source app.js uses)
   let json;
   try {
@@ -384,10 +394,11 @@ async function run(deps) {
   }
 
   // 2. Load what we saw last time we ran
-  const prev = await deps.loadState();
+  const prev = prev0; // loaded once at the top (cadence gate)
   // Batch 1 / P2: dead-man's switch (retrospective). Stamp this run in the checker's own state; if the previous run was long ago, record the missed runs.
   const gap = require("./deadman.js").gapInfo(prev && prev.checkedAt, now());
   current.checkedAt = new Date(now()).toISOString();
+  current.lastRunAt = current.checkedAt; // PREVIEW p18: only runs that proceed reach here (cadence gate)
   if (gap.missed > 0) {
     console.log(`::warning::Dead-man: ${gap.missed} scheduled checker run(s) missed (last run ${gap.gapMin} min ago, expected every 15)`);
     if (deps.health) { try { deps.health.noteGap(gap); } catch {} }
