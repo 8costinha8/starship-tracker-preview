@@ -10,14 +10,29 @@ const fs = require("fs"), path = require("path");
 const LL2_CAP_PER_HOUR = 10, CAP_WINDOW_MS = 3600e3, FRESH_5MIN_MS = 8 * 60e3, DEFAULT_BACKOFF_MS = 15 * 60e3;
 const blank = () => ({ calls: [], entries: {}, backoffUntil: null });
 const tidy = (s, now) => { s = s && typeof s === "object" ? s : blank(); s.calls = (Array.isArray(s.calls) ? s.calls : []).filter((c) => { const t = Date.parse(c); return Number.isFinite(t) && now - t < CAP_WINDOW_MS; }); s.entries = s.entries && typeof s.entries === "object" ? s.entries : {}; return s; };
-function memoryStore(init = null) { let v = init ? JSON.parse(JSON.stringify(init)) : null; return { load: async () => (v ? JSON.parse(JSON.stringify(v)) : null), save: async (s) => { v = JSON.parse(JSON.stringify(s)); }, peek: () => v }; }
-function fileStore(p) { return { load: async () => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } }, save: async (s) => { try { fs.writeFileSync(p, JSON.stringify(s)); } catch {} } }; }
-function firestoreStore(ref) { return { load: async () => { try { const d = await ref.get(); return d.exists && d.data().state ? JSON.parse(d.data().state) : null; } catch { return null; } }, save: async (s) => { try { await ref.set({ state: JSON.stringify(s) }); } catch {} } }; }
+// Every store has update(fn): an atomic read-modify-write. fn(raw) → { write: <state>|null, result } and must be pure (a
+// transaction may run it more than once). p19b (Scripto 18:24 UK): Firestore does it inside runTransaction, so two writers
+// can't both take the last slot or drop each other's call timestamps. Memory / file stores: plain load → fn → save (as before).
+const plainUpdate = (st) => async (fn) => { const { write, result } = fn(await st.load()); if (write) await st.save(write); return result; };
+function memoryStore(init = null) { let v = init ? JSON.parse(JSON.stringify(init)) : null; const st = { load: async () => (v ? JSON.parse(JSON.stringify(v)) : null), save: async (s) => { v = JSON.parse(JSON.stringify(s)); }, peek: () => v }; st.update = plainUpdate(st); return st; }
+function fileStore(p) { const st = { load: async () => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } }, save: async (s) => { try { fs.writeFileSync(p, JSON.stringify(s)); } catch {} } }; st.update = plainUpdate(st); return st; }
+const parseDoc = (d) => { try { return d && d.exists && d.data().state ? JSON.parse(d.data().state) : null; } catch { return null; } };
+function firestoreStore(ref, db = ref && ref.firestore) {
+  const st = { load: async () => { try { return parseDoc(await ref.get()); } catch { return null; } }, save: async (s) => { try { await ref.set({ state: JSON.stringify(s) }); } catch {} } };
+  const plain = plainUpdate(st);
+  st.update = async (fn) => {
+    if (!db || typeof db.runTransaction !== "function") return plain(fn);
+    try { return await db.runTransaction(async (tx) => { const { write, result } = fn(parseDoc(await tx.get(ref))); if (write) tx.set(ref, { state: JSON.stringify(write) }); return result; }); }
+    catch { return fn(null).result; } // Firestore unavailable → same as before (a failed load = empty state, nothing saved)
+  };
+  return st;
+}
+const updateOf = (store) => (typeof store.update === "function" ? store.update.bind(store) : plainUpdate(store));
 // CI: Firestore (same project / collection as the checkers' saved state). Otherwise LL2_CACHE_PATH or the runner temp dir.
 function liveStore() {
   if (process.env.FIREBASE_SERVICE_ACCOUNT) {
     try { const admin = require("firebase-admin"); if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
-      return firestoreStore(admin.firestore().collection("app-state").doc("ll2-cache")); } catch {}
+      const db = admin.firestore(); return firestoreStore(db.collection("app-state").doc("ll2-cache"), db); } catch {}
   }
   return fileStore(process.env.LL2_CACHE_PATH || path.join(process.env.RUNNER_TEMP || require("os").tmpdir(), "starship-ll2-cache.json"));
 }
@@ -25,20 +40,29 @@ const retryMs = (err) => { const v = err && (err.retryAfter != null ? err.retryA
 // → { data, source: "network"|"fresh-cache"|"cap-cache"|"backoff-cache"|"429-cache"|"error-cache", ageMs }
 async function get(url, { store, fetchJson, now = Date.now, maxAgeMs = 0, log = () => {} } = {}) {
   if (!store || typeof fetchJson !== "function") throw new Error("ll2-cache: store and fetchJson are required");
-  const t = now(); const s = tidy(await store.load(), t); const e = s.entries[url];
+  const t = now(); const update = updateOf(store);
+  // one atomic step: read the shared state, check fresh cache / backoff / cap, and record the call timestamp if we take a slot
+  const d = await update((raw) => {
+    const s = tidy(raw, t), e = s.entries[url] || null;
+    if (e && maxAgeMs > 0 && t - Date.parse(e.at) < maxAgeMs) return { write: null, result: { kind: "fresh-cache", e } };
+    if (s.backoffUntil && t < Date.parse(s.backoffUntil)) return { write: null, result: { kind: "backoff-cache", e, until: s.backoffUntil } };
+    if (s.calls.length >= LL2_CAP_PER_HOUR) return { write: null, result: { kind: "cap-cache", e, n: s.calls.length } };
+    s.calls.push(new Date(t).toISOString()); return { write: s, result: { kind: "network", e } }; // the call counts even if it fails
+  });
+  const e = d.e;
   const cached = (source) => { if (!e) { const err = new Error(`Launch Library ${source.replace("-cache", "")}: no cached data yet`); err.ll2Cache = source; throw err; } return { data: JSON.parse(e.json), source, ageMs: t - Date.parse(e.at) }; };
-  if (e && maxAgeMs > 0 && t - Date.parse(e.at) < maxAgeMs) return cached("fresh-cache");
-  if (s.backoffUntil && t < Date.parse(s.backoffUntil)) { log(`Launch Library: backing off until ${s.backoffUntil} (HTTP 429) — cached data`); return cached("backoff-cache"); }
-  if (s.calls.length >= LL2_CAP_PER_HOUR) { log(`Launch Library: ${s.calls.length} calls in the last hour (cap ${LL2_CAP_PER_HOUR}) — cached data`); return cached("cap-cache"); }
-  s.calls.push(new Date(t).toISOString()); await store.save(s); // the call counts even if it fails
+  if (d.kind === "fresh-cache") return cached("fresh-cache");
+  if (d.kind === "backoff-cache") { log(`Launch Library: backing off until ${d.until} (HTTP 429) — cached data`); return cached("backoff-cache"); }
+  if (d.kind === "cap-cache") { log(`Launch Library: ${d.n} calls in the last hour (cap ${LL2_CAP_PER_HOUR}) — cached data`); return cached("cap-cache"); }
   try {
     const data = await fetchJson(url);
-    const s2 = tidy(await store.load(), now()); s2.entries[url] = { at: new Date(t).toISOString(), json: JSON.stringify(data) }; s2.backoffUntil = null; await store.save(s2);
+    await update((raw) => { const s2 = tidy(raw, now()); s2.entries[url] = { at: new Date(t).toISOString(), json: JSON.stringify(data) }; s2.backoffUntil = null; return { write: s2, result: null }; });
     return { data, source: "network", ageMs: 0 };
   } catch (err) {
     if (err && err.status === 429) {
-      const s2 = tidy(await store.load(), now()); s2.backoffUntil = new Date(t + retryMs(err)).toISOString(); s2.last429 = new Date(t).toISOString(); await store.save(s2);
-      log(`::warning::Launch Library HTTP 429 — backing off until ${s2.backoffUntil}; keeping the last good data, no push from this`);
+      const until = new Date(t + retryMs(err)).toISOString();
+      await update((raw) => { const s2 = tidy(raw, now()); s2.backoffUntil = until; s2.last429 = new Date(t).toISOString(); return { write: s2, result: null }; });
+      log(`::warning::Launch Library HTTP 429 — backing off until ${until}; keeping the last good data, no push from this`);
       return cached("429-cache");
     }
     if (e) { log(`Launch Library error (${err && err.message}) — last good data (${Math.round((t - Date.parse(e.at)) / 60000)} min old)`); return cached("error-cache"); }
