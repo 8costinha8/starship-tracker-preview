@@ -8,8 +8,10 @@
    Inputs: FROZEN synthetic fixtures tests/fixtures/checker-cadence/{cadence-cases,quiet-cases}.json + MANIFEST.json (sha256).
    Sim clock only: every time comes from the fixtures; Date.now is pinned to two different sentinels and the results must be
    identical (no Date.now dependence). Each cadence case runs with ISO UTC strings AND with ms numbers.
-   Exact window edges (t0-24h, (liftoffAt||t0)+2h) are not defined by the spec as inclusive / exclusive: printed as
-   "⚠️ RULING NEEDED" (not counted); only "returns 5 or 15" is counted there.
+   Scripto's rulings (30 Nov 18:15 UK) are all counted (r2): window inclusive at both ends; the 6h counts from the last push of
+   ANY kind; MINOR_QUIET_MS is the single source of truth (QUIET_WINDOW_HOURS only as an alias = 6; no hard-coded 24h quiet
+   value in push-policy.js / checker-cadence.js); 13m0s runs, lastRunAt null runs; holdActive → 5 at any distance but NOT once
+   liftoff is recorded; invalid / missing t0 → 15 (5 with a hold), never a throw; liftoff before t0 → window ends liftoffAt+2h.
    OFFLINE: firebase / fcm-send / test-push / send-oneoff loads, fetch, child_process and fs writes are blocked; PUSH_TIERS=0,
    PUSH_SHADOW=0. Nothing is sent, written or committed. */
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
@@ -56,10 +58,19 @@ for (const k of cad.cases) for (const form of ["iso", "ms"]) {
   const a = argsOf(k, form), r = withNow(SENT1, () => runCad(a)); sig.push(JSON.stringify(r.v));
   check(!r.err && r.v === k.expect, `cadenceMinutes [${form}] ${k.id}: now ${k.now}, t0 ${k.t0}${k.holdActive ? ", holdActive" : ""}${k.liftoffAt ? `, liftoffAt ${k.liftoffAt}` : ""} → ${k.expect} (got ${r.err ? "threw: " + r.err.message : JSON.stringify(r.v)})`);
 }
-for (const k of cad.boundaries) for (const form of ["iso", "ms"]) {
+for (const k of cad.boundaries) for (const form of ["iso", "ms"]) { // Scripto 18:15 rulings 1 + 6 (r1: RULING NEEDED, only "5 or 15" counted)
   const r = withNow(SENT1, () => runCad(argsOf(k, form))); sig.push(JSON.stringify(r.v));
-  check(!r.err && (r.v === 5 || r.v === 15), `cadenceMinutes [${form}] ${k.id} returns 5 or 15 (got ${r.err ? "threw: " + r.err.message : JSON.stringify(r.v)})`);
-  console.log(`⚠️ RULING NEEDED (not counted) [${form}] ${k.id} (${k.now}): module returns ${r.err ? "error" : JSON.stringify(r.v)}. Spec "from t0−24h until (liftoffAt||t0)+2h" does not say whether this edge is in (5) or out (15).`);
+  check(!r.err && r.v === k.expect, `cadenceMinutes [${form}] ${k.id}: now ${k.now}, t0 ${k.t0}${k.liftoffAt ? `, liftoffAt ${k.liftoffAt}` : ""} → ${k.expect} (Scripto 18:15) (got ${r.err ? "threw: " + r.err.message : JSON.stringify(r.v)})`);
+}
+// Scripto 18:15 ruling 6: invalid / missing t0 → 15-min mode unless a hold is active (then 5), never a throw; both functions
+const badT0 = (k, form) => { const a = { now: form === "ms" ? ms(k.now) : k.now, holdActive: k.holdActive, liftoffAt: null };
+  if (k.kind === "null") a.t0 = null; else if (k.kind === "garbage") a.t0 = "not-a-date"; else if (k.kind === "NaN") a.t0 = NaN; return a; }; // "missing": no t0 key
+for (const k of cad.invalidT0) for (const form of ["iso", "ms"]) {
+  const r = withNow(SENT1, () => runCad(badT0(k, form))); sig.push(JSON.stringify(r.v));
+  check(!r.err && r.v === k.expect, `cadenceMinutes [${form}] ${k.id} → ${k.expect}, no throw (got ${r.err ? "threw: " + r.err.message : JSON.stringify(r.v)})`);
+  const t = fnOk("shouldRunTick") ? withNow(SENT1, () => safe(() => C.shouldRunTick(badT0(k, form)))) : { err: new Error("shouldRunTick missing") }; sig.push(JSON.stringify(t.v));
+  const v = t.v || {};
+  check(!t.err && v.run === true && v.cadence === k.expect && typeof v.reason === "string" && v.reason.length > 0, `shouldRunTick [${form}] ${k.id}, lastRunAt missing → run true, cadence ${k.expect}, no throw (got ${t.err ? "threw: " + t.err.message : JSON.stringify(t.v)})`);
 }
 // shouldRunTick
 const tickArgs = (k, form) => ({ ...argsOf(k, form), lastRunAt: k.lastRunAt == null ? undefined : form === "ms" ? ms(k.lastRunAt) : k.lastRunAt });
@@ -79,6 +90,7 @@ for (const k of cad.ticks) for (const form of ["iso", "ms"]) {
 { const sig2 = [];
   for (const k of cad.cases) for (const form of ["iso", "ms"]) sig2.push(JSON.stringify(withNow(SENT2, () => runCad(argsOf(k, form))).v));
   for (const k of cad.boundaries) for (const form of ["iso", "ms"]) sig2.push(JSON.stringify(withNow(SENT2, () => runCad(argsOf(k, form))).v));
+  for (const k of cad.invalidT0) for (const form of ["iso", "ms"]) { sig2.push(JSON.stringify(withNow(SENT2, () => runCad(badT0(k, form))).v)); sig2.push(JSON.stringify(fnOk("shouldRunTick") ? withNow(SENT2, () => safe(() => C.shouldRunTick(badT0(k, form)))).v : undefined)); }
   for (const k of cad.ticks) for (const form of ["iso", "ms"]) sig2.push(JSON.stringify(fnOk("shouldRunTick") ? withNow(SENT2, () => safe(() => C.shouldRunTick(tickArgs(k, form)))).v : undefined));
   check(fnOk("cadenceMinutes") && fnOk("shouldRunTick") && JSON.stringify(sig) === JSON.stringify(sig2), `no Date.now dependence: identical results with Date.now pinned to ${new Date(SENT1).toISOString()} and ${new Date(SENT2).toISOString()}`); }
 
@@ -88,10 +100,23 @@ check(!!PPm.mod, `scripts/push-policy.js loads${PPm.err ? ` (got: ${String(PPm.e
 const PP = PPm.mod || {}, q = J("quiet-cases.json");
 check(PP.MINOR_QUIET_MS === 21600000, `push-policy exports MINOR_QUIET_MS === 21600000 (6h) (got ${JSON.stringify(PP.MINOR_QUIET_MS)}; QUIET_WINDOW_HOURS = ${JSON.stringify(PP.QUIET_WINDOW_HOURS)})`);
 check(typeof PP.decide === "function", `push-policy exports decide() (got ${typeof PP.decide})`);
+// Scripto 18:15 ruling 3: MINOR_QUIET_MS is the single source of truth; QUIET_WINDOW_HOURS may stay only as an alias = 6
+check(PP.QUIET_WINDOW_HOURS === undefined || (PP.QUIET_WINDOW_HOURS === 6 && PP.QUIET_WINDOW_HOURS * 3600000 === PP.MINOR_QUIET_MS), `QUIET_WINDOW_HOURS is absent or an alias equal to 6 that agrees with MINOR_QUIET_MS (got QUIET_WINDOW_HOURS ${JSON.stringify(PP.QUIET_WINDOW_HOURS)}, MINOR_QUIET_MS ${JSON.stringify(PP.MINOR_QUIET_MS)})`);
+// static scan: no hard-coded 24h quiet value left in push-policy.js / checker-cadence.js (comments stripped). In push-policy any 24h
+// literal counts; in checker-cadence only on a line that mentions "quiet" (its LAUNCH_WINDOW beforeMs is a legitimate 24h).
+const H24 = [/QUIET\w*\s*[:=]\s*24\b/i, /\b86_?400_?000\b/, /\b24\s*\*\s*(?:60\s*\*\s*60|3_?600)/, /\b1_?440\s*\*\s*60/, /\b86_?400\s*\*\s*1_?000\b/];
+const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, "")) /* keep line numbers */.replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+function scan(rel, quietOnly) {
+  let src = null; try { src = fs.readFileSync(path.join(APP, "scripts", rel), "utf8"); } catch (e) { return { err: e.message.split("\n")[0], hits: [] }; }
+  const hits = stripComments(src).split("\n").map((l, i) => ({ l, i: i + 1 })).filter((x) => (!quietOnly || /quiet/i.test(x.l)) && H24.some((re) => re.test(x.l)));
+  return { err: null, hits: hits.map((x) => `${rel}:${x.i}: ${x.l.trim().slice(0, 120)}`) };
+}
+for (const [rel, q] of [["push-policy.js", false], ["checker-cadence.js", true]]) { const r = scan(rel, q);
+  check(!r.err && r.hits.length === 0, `static scan: no hard-coded 24h quiet value in scripts/${rel}${q ? " (lines mentioning quiet)" : ""} (got ${r.err ? "unreadable: " + r.err : JSON.stringify(r.hits)})`); }
 for (const k of q.cases) {
-  const r = typeof PP.decide === "function" ? withNow(SENT1, () => safe(() => PP.decide(k.n, JSON.parse(JSON.stringify(q.history)), { now: Date.parse(k.now), vehicles: q.vehicles, flight: q.flight }))) : { err: new Error("decide missing") };
+  const r = typeof PP.decide === "function" ? withNow(SENT1, () => safe(() => PP.decide(k.n, JSON.parse(JSON.stringify(k.history || q.history)), { now: Date.parse(k.now), vehicles: q.vehicles, flight: q.flight }))) : { err: new Error("decide missing") };
   const v = r.v || {}, cls = v.cls || {};
-  check(!r.err && v.push === k.expect.push, `decide: ${k.id} (last push ${q.history[0].sent_at}, now ${k.now}) → ${k.expect.push ? "SENDS" : "quiet"} (got ${r.err ? "threw: " + r.err.message : `push ${v.push} — ${v.reason}`})`);
+  check(!r.err && v.push === k.expect.push, `decide: ${k.id} (last push ${(k.history || q.history)[0].sent_at} "${(k.history || q.history)[0].title}", now ${k.now}) → ${k.expect.push ? "SENDS" : "quiet"} (got ${r.err ? "threw: " + r.err.message : `push ${v.push} — ${v.reason}`})`);
   check(!r.err && cls.milestone === k.expect.milestone && (!k.expect.type || cls.type === k.expect.type), `decide: ${k.id} classified ${k.expect.milestone ? `milestone ${k.expect.type}` : "minor"} (got ${r.err ? "error" : `${cls.milestone ? "milestone" : "minor"} ${cls.type}`})`);
 }
 check(side.fcm === 0 && side.fetch === 0 && side.cp === 0 && side.write === 0, `zero real side effects (FCM ${side.fcm}, fetch ${side.fetch}, child_process ${side.cp}, fs writes ${side.write})${blocked.length ? " " + JSON.stringify(blocked.slice(0, 5)) : ""}`);

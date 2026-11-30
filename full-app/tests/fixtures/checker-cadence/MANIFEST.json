@@ -1,6 +1,6 @@
 {
  "frozen_from": "ace5af18016502fb6d34d126861f63bd8bf88ad7",
- "frozen_at": "2026-11-30T18:01:56.110Z",
+ "frozen_at": "2026-11-30T18:14:43.876Z",
  "note": "LOCAL synthetic inputs for Proof's checker-cadence (option C) test. Not live data.",
  "sources": [
   {
@@ -22,13 +22,13 @@
  "files": [
   {
    "file": "cadence-cases.json",
-   "sha256": "2b2199e73c4083c0e81df613fea4571f354ec5220522a9e254216a2c05617b54",
-   "bytes": 6344
+   "sha256": "0b670b6b0fdc02ea798b9fb687e67d10df1bc576136bb238a92aed461dbfdcc3",
+   "bytes": 8375
   },
   {
    "file": "quiet-cases.json",
-   "sha256": "35f7c5188b5ce1ae9f7c0216c96e164860d75c13e9e4f3b3230a829ae8235c64",
-   "bytes": 2188
+   "sha256": "76412d5269ae0f7bb5038c660aa20a5f99c6360084684987ead559434c133c85",
+   "bytes": 3762
   }
  ]
 }
