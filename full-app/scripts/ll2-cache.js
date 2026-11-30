@@ -3,7 +3,7 @@
    - ≤ LL2_CAP_PER_HOUR (10) network calls per rolling hour across all three (call timestamps live in the shared state);
    - outside the 5-min launch window (cadence 15): a cached response younger than FRESH_OUTSIDE_MS (8 min) is reused;
    - inside it (cadence 5) PACING (p21, Scripto 19:04 UK, option a; replaces p20's 4-min reuse), via optsFor(5, caller) → { pace }:
-     fetch fresh by default; reuse the cached reading only when the rolling-hour network count is ≥ PACE_RESERVE_AT (8, i.e. 2
+     fetch fresh by default; reuse the cached reading only when the rolling-hour network count is ≥ PACE_RESERVE_AT (7 since p22, i.e. 3
      slots kept in reserve) AND it is ≤ PACE_MAX_AGE_MS (5m30s, the previous tick's) old AND this caller did not reuse (or fall
      back to cache) on its previous tick. The per-caller last decision lives in the shared state (s.pace[caller]) and is written
      in the same transaction as the cap check. Cap fully used (10) → the existing stale fallback (cap-cache);
@@ -15,7 +15,7 @@
    Live data is never committed. */
 const fs = require("fs"), path = require("path");
 const LL2_CAP_PER_HOUR = 10, CAP_WINDOW_MS = 3600e3, FRESH_OUTSIDE_MS = 8 * 60e3, DEFAULT_BACKOFF_MS = 15 * 60e3;
-const PACE_RESERVE_AT = 8, PACE_MAX_AGE_MS = 5.5 * 60e3; // p21 pacing (5-min window only)
+const PACE_RESERVE_AT = 7, PACE_MAX_AGE_MS = 5.5 * 60e3; // pacing (5-min window only); p22 (Scripto 19:11 UK): reserve at 7 (3 slots)
 // inside the window: no age-based reuse (maxAge 0) — pacing decides; outside: 8-min reuse
 const maxAgeForCadence = (cadence) => (Number(cadence) === 5 ? 0 : FRESH_OUTSIDE_MS);
 const optsFor = (cadence, caller) => (Number(cadence) === 5 ? { maxAgeMs: 0, pace: String(caller || "checker") } : { maxAgeMs: FRESH_OUTSIDE_MS });
