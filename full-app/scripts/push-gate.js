@@ -69,7 +69,10 @@ function correctionOf(n, history, { vehicles = [] } = {}) {
 async function evaluate(n, { history = [], state = {}, now = Date.now(), seenPosts = [], vehicles = [], refetch = null, flight = undefined } = {}) {
   const pend = (state.pending = state.pending || []);
   const key = n.url || n.body;
-  const corr = correctionOf(n, history, { vehicles });
+  // PREVIEW p19 (Scripto 18:13 UK): only a contradiction of an earlier MILESTONE push keeps the immediate correction path. A post
+  // contradicting a MINOR push is not a milestone by itself: it is held, re-read, then corroborated like any other tracker post.
+  const corr0 = correctionOf(n, history, { vehicles });
+  const corr = corr0 && pp.classify(corr0, { vehicles }).milestone ? corr0 : null;
   // decided this run (correction / stale): leave the held list, or it is re-queued and re-logged every run (10 Nov loop)
   if (corr || staleCheck(n, history, { vehicles, flight }).stale) state.pending = pend.filter((x) => x.key !== key);
   if (corr) return { action: "send", n: { ...n, title: `Correction · ${n.title.replace(/^Correction · /, "")}` }, reason: `corrects "${corr.body}" (${corr.sent_at})`, correction: true, big: true };
