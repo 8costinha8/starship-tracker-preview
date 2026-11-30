@@ -1,5 +1,5 @@
-/* PREVIEW (full-app) p19: shared Launch Library cache + rate cap (scripts/ll2-cache.js) across check-flights, check-road and
-   the mission-alert watcher. Sim clock, stubbed fetch, in-memory shared store. Offline: nothing fetched, sent or written.
+/* PREVIEW (full-app) p19: shared Launch Library cache + rate cap (scripts/ll2-cache.js) across check-flights and check-road.
+   p20 (Tusk B1): the mission-alert watcher's live veto reads Launch Library DIRECTLY — outside the cache and the cap. Sim clock, stubbed fetch, in-memory shared store. Offline: nothing fetched, sent or written.
    node tests/test-ll2-cap.js */
 process.env.PUSH_TIERS = "0"; process.env.PUSH_SHADOW = "0"; process.env.CHECKER_FORCE = "1"; // cadence has its own tests; here every tick runs
 const path = require("path");
@@ -11,35 +11,48 @@ const LIST = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?search=Starsh
 const launch = (abbrev = "Go", net = iso(T0)) => ({ name: "Starship | Flight 16", url: "mock://f16", net, status: { abbrev }, net_precision: { abbrev: "SEC" }, pad: { name: "Orbital Launch Pad 2" }, rocket: { configuration: { variant: "V3" } } });
 const quiet = async (f) => { const lg = console.log; console.log = () => {}; try { return await f(); } finally { console.log = lg; } };
 (async () => {
-  check(LC.LL2_CAP_PER_HOUR === 10 && LC.FRESH_5MIN_MS === 8 * M, "cap 10 calls / rolling hour; 5-min mode reuses a response < 8 min old");
-  // 1. three callers on one shared store, every minute for 3 h near launch: never > 10 network calls in any rolling hour
+  check(LC.LL2_CAP_PER_HOUR === 10 && LC.FRESH_WINDOW_MS === 4 * M && LC.FRESH_OUTSIDE_MS === 8 * M && LC.maxAgeForCadence(5) === 4 * M && LC.maxAgeForCadence(15) === 8 * M, "cap 10 calls / rolling hour; reuse < 4 min in the 5-min window, < 8 min outside it");
+  // 1. check-flights + check-road on one shared store, plus the watcher reading directly every minute, 3 h near launch:
+  //    never > 10 cache-routed network calls in any rolling hour; the watcher's reads never touch the store
   { const store = LC.memoryStore(); const net = []; let clock = T0 - 2 * H; let status = "Go";
     const fetchJson = async (u) => { net.push({ t: clock, u }); return { results: [launch(status)] }; };
-    const rawFetch = async (u) => { net.push({ t: clock, u }); return { ok: true, status: 200, json: async () => ({ results: [launch(status)] }) }; };
+    const maNet = []; const rawFetch = async (u) => { maNet.push({ t: clock, u }); return { ok: true, status: 200, json: async () => ({ results: [launch(status)] }) }; };
     let state = { n: 16, status: "confirmed", raw: "Go", date: iso(T0), precision: "SEC", checkedAt: iso(clock - 5 * M), livestreamNotifiedFor: iso(T0) }; const pushes = [];
     const cfDeps = () => ({ now: () => clock, fetchJson, ll2Store: store, loadState: async () => JSON.parse(JSON.stringify(state)), saveState: async (s) => { state = s; }, push: async (n) => pushes.push(n), readAppJs: () => "const FLIGHTS = [\n];\n", writeAppJs: () => {}, commitAndPush: () => {}, writeStory: async () => ({ headline: "x" }), readRoad: () => ({}), flagReview: () => {} });
-    let liveNull = 0, cfErr = 0;
+    let liveNull = 0, cfErr = 0, storeTouchedByWatcher = 0;
     for (let i = 0; i < 180; i++, clock += M) {
       if (i % 5 === 0) { try { await quiet(() => CF.run(cfDeps())); } catch { cfErr++; } }                                   // check-flights, every 5 min
-      if (i % 5 === 0) { try { await LC.get(DETAIL, { store, fetchJson, now: () => clock, maxAgeMs: LC.FRESH_5MIN_MS }); } catch {} } // check-road (same job)
-      const v = await MA.liveStatusFromLL2(16, rawFetch, 5000, { store, now: () => clock });                                  // watcher, every minute
+      if (i % 5 === 0) { try { await LC.get(DETAIL, { store, fetchJson, now: () => clock, maxAgeMs: LC.maxAgeForCadence(5) }); } catch {} } // check-road (same job)
+      const callsBefore = JSON.stringify(store.peek());
+      const v = await MA.liveStatusFromLL2(16, rawFetch, 5000, { store, now: () => clock });                                  // watcher, every minute (a store passed in is ignored)
+      if (JSON.stringify(store.peek()) !== callsBefore) storeTouchedByWatcher++;
       if (v === null) liveNull++;
     }
     let worst = 0; for (const a of net) worst = Math.max(worst, net.filter((b) => b.t >= a.t && b.t < a.t + H).length);
-    check(worst <= 10, `3 callers × 3 h on a sim clock: at most 10 Launch Library network calls in any rolling hour (worst ${worst}; ${net.length} in total vs ${36 + 36 + 180} requests)`);
-    check(cfErr === 0 && liveNull <= 1, `cap reached → callers get cached data, nothing throws (check-flights errors ${cfErr}, watcher nulls ${liveNull})`);
+    check(worst <= 10, `check-flights + check-road × 3 h on a sim clock: at most 10 cache-routed Launch Library calls in any rolling hour (worst ${worst}; ${net.length} in total vs ${36 + 36} requests)`);
+    check(cfErr === 0, `cap reached → check-flights gets cached data, nothing throws (errors ${cfErr})`);
+    check(maNet.length === 180 && liveNull === 0 && storeTouchedByWatcher === 0, `watcher: a direct read every time (${maNet.length}/180), none null, outside the cap — the shared store was never read-modified by it (${storeTouchedByWatcher} changes)`);
     check(pushes.length === 0, `same Launch Library data all along → no push from cached reads (got ${pushes.length})`);
     const s = store.peek(); check(Array.isArray(s.calls) && s.calls.length <= 10 && s.entries[LIST] && s.entries[DETAIL], "call timestamps + one entry per URL live in the shared state");
   }
-  // 2. 5-min mode reuse: < 8 min → cache, ≥ 8 min → network
-  { const store = LC.memoryStore(); let n = 0, t = T0; const fj = async () => { n++; return { v: n }; };
-    await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: LC.FRESH_5MIN_MS }); t += 7 * M + 59e3;
-    let r = await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: LC.FRESH_5MIN_MS });
-    check(n === 1 && r.source === "fresh-cache", `7m59s later → cached response, no network (calls ${n}, ${r.source})`);
-    t = T0 + 8 * M; r = await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: LC.FRESH_5MIN_MS });
-    check(n === 2 && r.source === "network", `8 min later → network (calls ${n}, ${r.source})`);
-    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 60e3, maxAgeMs: 0 });
-    check(n === 3 && r.source === "network", "15-min mode (maxAge 0) → network each run while under the cap"); }
+  // 2a. inside the 5-min window (cadence 5): < 4 min → cache, ≥ 4 min → network (so a tick 5 min later always reads)
+  { const store = LC.memoryStore(); let n = 0, t = T0; const fj = async () => { n++; return { v: n }; }; const age = LC.maxAgeForCadence(5);
+    await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: age });
+    let r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 3 * M + 59e3, maxAgeMs: age });
+    check(n === 1 && r.source === "fresh-cache", `5-min window: 3m59s later → cached response, no network (calls ${n}, ${r.source})`);
+    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 4 * M, maxAgeMs: age });
+    check(n === 2 && r.source === "network", `5-min window: 4 min later → network (calls ${n}, ${r.source})`);
+    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 9 * M, maxAgeMs: age });
+    check(n === 3 && r.source === "network", `5-min window: the next tick 5 min on → network, never reused (calls ${n}, ${r.source})`); }
+  // 2b. outside the window (cadence 15): < 8 min → cache, ≥ 8 min → network
+  { const store = LC.memoryStore(); let n = 0, t = T0; const fj = async () => { n++; return { v: n }; }; const age = LC.maxAgeForCadence(15);
+    await LC.get(LIST, { store, fetchJson: fj, now: () => t, maxAgeMs: age });
+    let r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 7 * M + 59e3, maxAgeMs: age });
+    check(n === 1 && r.source === "fresh-cache", `outside the window: 7m59s later → cached response, no network (calls ${n}, ${r.source})`);
+    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 8 * M, maxAgeMs: age });
+    check(n === 2 && r.source === "network", `outside the window: 8 min later → network (calls ${n}, ${r.source})`);
+    r = await LC.get(LIST, { store, fetchJson: fj, now: () => t + 9 * M, maxAgeMs: 0 });
+    check(n === 3 && r.source === "network", "maxAge 0 → network each call while under the cap"); }
   // 3. cap: the 11th call within an hour uses the cache; an hour after the first call the window frees up
   { const store = LC.memoryStore(); let n = 0, t = T0; const fj = async () => ({ v: ++n });
     for (let i = 0; i < 10; i++) { await LC.get(LIST, { store, fetchJson: fj, now: () => t + i * M }); }
@@ -68,8 +81,9 @@ const quiet = async (f) => { const lg = console.log; console.log = () => {}; try
     const res = await quiet(() => CF.run({ now: () => T0 - 6 * H + 15 * M, ll2Store: store, fetchJson: async () => { const e = new Error("HTTP 429"); e.status = 429; e.retryAfter = "120"; throw e; },
       loadState: async () => ({ ...prev }), saveState: async (s) => { saved = s; }, push: async () => { pushed++; }, readAppJs: () => "", writeAppJs: () => {}, commitAndPush: () => {}, writeStory: async () => ({}), readRoad: () => ({}), flagReview: () => {} }));
     check(res && res.notification === null && pushed === 0 && saved === null, `check-flights on HTTP 429 → no push, no crash, saved state untouched (pushed ${pushed}, saved ${saved ? "yes" : "no"})`);
-    check(store.peek().backoffUntil === iso(T0 - 6 * H + 15 * M + 120e3), "…and the backoff is in the shared state for the other two callers");
-    const v = await MA.liveStatusFromLL2(16, async () => { throw new Error("must not be called during the backoff"); }, 5000, { store, now: () => T0 - 6 * H + 16 * M });
-    check(v && v.status === "Go", "watcher during the backoff → last good Launch Library data, no network call"); }
+    check(store.peek().backoffUntil === iso(T0 - 6 * H + 15 * M + 120e3), "…and the backoff is in the shared state for check-road too");
+    const before = JSON.stringify(store.peek()); let maReads = 0;
+    const v = await MA.liveStatusFromLL2(16, async () => { maReads++; return { ok: true, status: 200, json: async () => ({ results: [launch("Hold")] }) }; }, 5000, { store, now: () => T0 - 6 * H + 16 * M });
+    check(v && v.status === "Hold" && maReads === 1 && JSON.stringify(store.peek()) === before, `watcher during the checkers' backoff → its own direct read (live 'Hold', not the cached 'Go'), store untouched (reads ${maReads}, status ${v && v.status})`); }
   console.log(`\n${pass} passed, ${fail} failed (offline — nothing fetched, sent or written)`); process.exit(fail ? 1 : 0);
 })();

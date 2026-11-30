@@ -1,13 +1,18 @@
 /* PREVIEW (full-app) p19 (Scripto 18:13 UK): ONE shared Launch Library cache + rate cap for check-flights, check-road and the
    mission-alert watcher. State = { calls: [ISO…], entries: { <url>: { at, json } }, backoffUntil, last429 }.
    - ≤ LL2_CAP_PER_HOUR (10) network calls per rolling hour across all three (call timestamps live in the shared state);
-   - a cached response younger than maxAgeMs is reused (5-min mode: FRESH_5MIN_MS = 8 min);
+   - a cached response younger than maxAgeMs is reused: maxAgeForCadence(5) = FRESH_WINDOW_MS = 4 min inside the 5-min launch
+     window / hold (p20, Scripto 18:57 UK: so a tick 5 min after the last one always reads the network), maxAgeForCadence(15) =
+     FRESH_OUTSIDE_MS = 8 min outside it;
+   - NOT used by the mission-alert watcher: its live hold/scrub veto reads Launch Library directly, outside this cache and cap
+     (p20 B1, Tusk 5675762) — a veto must never act on reused or cap-cached data;
    - cap reached → cached data; HTTP 429 → backoffUntil = now + Retry-After (default 15 min), last good data kept, never throws
      while any cached data exists. No cached data at all → throws (callers already treat that as "Launch Library unavailable").
    Store: where saved state already lives — Firestore app-state/ll2-cache in CI (firestoreStore); a JSON file for local / tests.
    Live data is never committed. */
 const fs = require("fs"), path = require("path");
-const LL2_CAP_PER_HOUR = 10, CAP_WINDOW_MS = 3600e3, FRESH_5MIN_MS = 8 * 60e3, DEFAULT_BACKOFF_MS = 15 * 60e3;
+const LL2_CAP_PER_HOUR = 10, CAP_WINDOW_MS = 3600e3, FRESH_WINDOW_MS = 4 * 60e3, FRESH_OUTSIDE_MS = 8 * 60e3, DEFAULT_BACKOFF_MS = 15 * 60e3;
+const maxAgeForCadence = (cadence) => (Number(cadence) === 5 ? FRESH_WINDOW_MS : FRESH_OUTSIDE_MS);
 const blank = () => ({ calls: [], entries: {}, backoffUntil: null });
 const tidy = (s, now) => { s = s && typeof s === "object" ? s : blank(); s.calls = (Array.isArray(s.calls) ? s.calls : []).filter((c) => { const t = Date.parse(c); return Number.isFinite(t) && now - t < CAP_WINDOW_MS; }); s.entries = s.entries && typeof s.entries === "object" ? s.entries : {}; return s; };
 // Every store has update(fn): an atomic read-modify-write. fn(raw) → { write: <state>|null, result } and must be pure (a
@@ -69,4 +74,4 @@ async function get(url, { store, fetchJson, now = Date.now, maxAgeMs = 0, log = 
     throw err;
   }
 }
-module.exports = { LL2_CAP_PER_HOUR, CAP_WINDOW_MS, FRESH_5MIN_MS, DEFAULT_BACKOFF_MS, get, memoryStore, fileStore, firestoreStore, liveStore };
+module.exports = { LL2_CAP_PER_HOUR, CAP_WINDOW_MS, FRESH_WINDOW_MS, FRESH_OUTSIDE_MS, maxAgeForCadence, DEFAULT_BACKOFF_MS, get, memoryStore, fileStore, firestoreStore, liveStore };

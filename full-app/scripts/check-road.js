@@ -1401,7 +1401,7 @@ async function run(opts = {}) {
     const st0 = prevState || {}, nf = readNextFlight(opts.handoffPath, st0, road0, clock0()) || {};
     const ma = road0.mission_alerts || {}, liftoffAt = ma.liftoff_actual && Number(ma.flight) === Number(nf.n != null ? nf.n : road0.flight) ? ma.liftoff_actual : null;
     const tick = require("./checker-cadence.js").shouldRunTick({ now: clock0(), t0: nf.date, holdActive: nf.status === "Hold", liftoffAt, lastRunAt: st0.lastRunAt });
-    ll2MaxAgeMs = tick.cadence === 5 ? require("./ll2-cache.js").FRESH_5MIN_MS : 0;
+    ll2MaxAgeMs = require("./ll2-cache.js").maxAgeForCadence(tick.cadence); // p20: < 4 min in the 5-min window, < 8 min outside
     if (process.env.CHECKER_FORCE !== "1" && !tick.run) { console.log(`Cadence: ${tick.reason} — no X, xAI or Launch Library call this tick.`); return { skipped: true, cadence: tick.cadence, reason: tick.reason, road: road0, changes: [], notifications: [] }; }
     console.log(`Cadence: ${tick.reason}.`); }
   LL2_CTX = { store: opts.ll2Store !== undefined ? opts.ll2Store : deps.ll2Store || null, now: clock0, maxAgeMs: ll2MaxAgeMs };
