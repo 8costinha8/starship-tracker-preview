@@ -757,7 +757,9 @@ function getMock() {
 // &warp=manual stops the autoplay and window.__ld.jump(ms, rate) drives it.
 // Completely inert without ?mock=launchday (LD is null, nowMs is Date.now).
 const LD_T0 = Date.parse("2026-10-13T22:00:00Z"); // mock liftoff: 23:00 UK time
-const SIM_NOW = { A: "2026-11-03T18:45:00Z", B: "2026-11-12T23:55:00Z", C: "2026-11-13T01:05:00Z", D: "2026-11-13T09:30:00Z" };
+const SIM_NOW = { A: "2026-11-03T18:45:00Z", B: "2026-11-12T23:55:00Z", C: "2026-11-13T01:05:00Z", D: "2026-11-13T09:30:00Z",
+  // 30 Nov: the hand-off sims open without t= (Flight 16 logged 1 Dec 12:00 UTC, grace over: card and Road on Flight 17)
+  "after-handoff": "2026-12-01T14:30:00Z", "after-handoff-partial": "2026-12-01T14:30:00Z", "after-handoff-failure": "2026-12-01T14:30:00Z" };
 const LD = getMock() === "launchday" ? makeLaunchdayMock() : SIM ? (() => { const q = new URLSearchParams(window.location.search); const b = Date.parse(q.get("t") || SIM_NOW[SIM]), a = Date.now(), r = Number(q.get("rate") || 1); return { now: () => b + (Date.now() - a) * r, jump() {}, rate() {} }; })() : null;
 function makeLaunchdayMock() {
   let base = LD_T0 - 5 * DAY, anchor = Date.now(), rate = 1;
@@ -2618,7 +2620,7 @@ function RoadCard({ road, onEntryTap, openReq, heroNet, netPending, heroFlight }
                 : pill(m)}
             </Head>
             {canOpen && <div className="callout-hist"><div className="callout-hist-inner">
-              {road.review
+              {road.review && !(road.review.carried_from != null && !((road.review.pills || []).some((p) => p.box === m.id && Number(p.flight) === Number(road.flight) && (!p.carried || (m.status !== "done" && m.status !== "progress"))))) /* 30 Nov: a review carried over by the hand-off shows its not-done slots while the box has nothing yet; once the new flight's own items move the box on (no review pills of its own yet), or with no slot for the box, it keeps the box's own Page 2 cards, so a "Complete" box never lists "Not yet" pills */
                 ? <ReviewPills road={road} box={m.id} flight={road.flight} vehicles={[...(road.vehicles || []), road.pad, "PAD", "FAA", "DATE", "FAA licence", "Launch pad", "Launch date"].filter(Boolean)} empty onJump={onEntryTap} />
                 : (parity[m.id] || []).map((e) => <ParityCard key={e.id} e={e} onTap={onEntryTap ? () => onEntryTap(m.id, null, e.id) : null} open={isOpen} />)}
             </div></div>}
@@ -3753,7 +3755,7 @@ function roadForHero(road, heroN, fleet) {
   // the flight after) fill the rolled Road until the checker's own rollover lands; no registry → the plain roll, as before.
   if (!fleet || !rolled || rolled === road || typeof fleetRoad !== "function") return rolled;
   const withFleet = fleetRoad(rolled, fleet, rolled.flight);
-  return withFleet === rolled ? rolled : H.syncStatuses(withFleet);
+  return withFleet === rolled ? rolled : (H.fillSlots ? H.fillSlots(H.syncStatuses(withFleet)) : H.syncStatuses(withFleet)); // 30 Nov: carried review slots take the registry's N+1 vehicles
 }
 // Road to Flight N page: only cards backed by a trusted X post, in sections by flight (newest flight first).
 function buildFeed(road) {
