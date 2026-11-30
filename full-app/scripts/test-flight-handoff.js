@@ -65,7 +65,9 @@ for (const [variant, abbrev, outcome] of [["after-handoff", "Success", "success"
   check(!!logged && logged.outcome === outcome && A.logList(hero.n).some((f) => f.n === N), `${tag} Flight ${N} is in the Flight Log as a past flight, outcome ${outcome} (got ${logged ? logged.outcome : "not logged"})`);
   check(!!logged && Date.parse(logged.date) === Date.parse(road.mission_alerts.liftoff_actual || flown.net) && /^B\d+$/.test(logged.booster) && /^S\d+$/.test(logged.ship) && oldV.has(logged.booster) && oldV.has(logged.ship),
     `${tag} its log entry: liftoff date, Booster / Ship from the fixture (${logged ? `${logged.date} ${logged.booster}/${logged.ship}` : "none"})`);
-  check(!!logged && logged.headline === "" && typeof logged.story === "string" && logged.story === ((A.heroMissionLines(road, N, live, now) || [])[0] || ""), `${tag} story = the final hero paragraph, no invented headline ("${logged ? logged.story.slice(0, 50) : ""}")`);
+  // 30 Nov (H1, Scripto): the headline is now built from the result in the Flight 15 style (was: empty); still nothing invented
+  const wantHead = { success: `Flight ${N} succeeds from Pad 2`, partial: `Flight ${N} partly succeeds from Pad 2`, failure: `Flight ${N} fails after liftoff from Pad 2` }[outcome];
+  check(!!logged && logged.headline === wantHead && typeof logged.story === "string" && logged.story === ((A.heroMissionLines(road, N, live, now) || [])[0] || ""), `${tag} story = the final hero paragraph, headline from the result only ("${logged ? logged.headline : ""}" · "${logged ? logged.story.slice(0, 50) : ""}")`);
   // 2. the top card rolls to the next flight: TBC (no Launch Library listing yet) or Launch Library's next flight; hero lines empty
   check(hero.n === NEXT, `${tag} top card moves to Flight ${NEXT} (got Flight ${hero.n})`);
   const heroLines = A.heroMissionLines(road, hero.n, hero, now) || [];

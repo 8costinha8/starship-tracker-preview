@@ -89,6 +89,7 @@ async function send(road, opts) {
     key: opts.key,
     outcome: opts.outcome,
     send_at: opts.send_at,
+    loss_at: opts.loss_at, // 0003: item 6 names a ship-loss phase only from a real loss time
     refreshRoad: opts.refreshRoad,
     history,
     logRows: rows,
@@ -132,14 +133,14 @@ const liftoffHist = (at = LIFTOFF) => [{
       },
       ship_result: {
         caught: "✅ Ship caught!",
-        lost: "❌ Ship lost in reentry",
+        lost: "❌ Ship lost in space", // item 6: this check sends at T+10 min, before the T+21:30:57 deorbit → in space (was the fixed "in reentry")
         splashed: "🌊 Ship splashed down",
       },
     };
     for (const key of Object.keys(want)) {
       for (const outcome of Object.keys(want[key])) {
         const road = baseRoad();
-        const { row } = await send(road, { key, outcome, now: nowFn(T0 + 10 * 60000), history: liftoffHist() });
+        const { row } = await send(road, { key, outcome, now: nowFn(T0 + 10 * 60000), history: liftoffHist(), loss_at: new Date(T0 + 10 * 60000).toISOString() }); // 0003: real loss time T+10 (without one, ship lost is the neutral "❌ Ship lost")
         const text = want[key][outcome];
         check(row.verdict === "dry_run" && row.title === text && row.body === "Flight 15", `${key}/${outcome} title is "${text}", body is "Flight 15" (got "${row.title}" / "${row.body}" / ${row.verdict})`);
       }
@@ -444,7 +445,7 @@ const liftoffHist = (at = LIFTOFF) => [{
       { title: "⏱️ Deorbit in 5 min", body: "Watch live", at: deorbitAt, sent_at: deorbitAt, verdict: "sent", key: "15|deorbit_soon", alert_key: "15|deorbit_soon" },
     ];
     const road = baseRoad();
-    const a = await send(road, { key: "ship_result", outcome: "lost", now: nowFn(tPlus), history });
+    const a = await send(road, { key: "ship_result", outcome: "lost", now: nowFn(tPlus), history, loss_at: new Date(tPlus).toISOString() }); // 0003: real loss time
     check(a.row.verdict === "dry_run" && a.row.title === "❌ Ship lost in reentry" && a.row.body === "Flight 15", `ship_result lost at T+22h sends once inside the quiet window (${a.row.verdict})`);
     const b = await send(road, { key: "ship_result", outcome: "lost", now: nowFn(tPlus + 1000), history: [...history, ...a.rows] });
     check(/^silent:/.test(b.row.verdict) && /duplicate|already on the card/.test(b.row.verdict), `duplicate ship_result lost stays silent (${b.row.verdict})`);

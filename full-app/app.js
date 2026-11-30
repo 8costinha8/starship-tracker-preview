@@ -613,8 +613,8 @@ function logFlightFromResult(d, road, now = nowMs()) {
   try { story = (heroMissionLines(road, d.n, d, now) || [])[0] || ""; } catch { story = ""; }
   FLIGHTS.push({ n: d.n, date: new Date(t0).toISOString(), pad: d.pad || "", block: d.block || "",
     booster: d.booster || own.find((v) => /^B\d+$/.test(v)) || "", ship: d.ship || own.find((v) => /^S\d+$/.test(v)) || "",
-    outcome: d.outcome, headline: "", highlights: "", story,
-    photo: { thumb: "images/rtf-placeholder.jpg", gallery: [] }, auto_logged: true }); // its Road photos / placeholder until real photos are added
+    outcome: d.outcome, headline: resultHeadline(d.n, d.outcome, d.pad), highlights: "", story,
+    photo: loggedPhotoOf(road, d.n), auto_logged: true });
   LAST_LOGGED_N = d.n;
   return true;
 }
@@ -713,8 +713,30 @@ function effectiveStatus(flight, now = nowMs()) {
   if (!flight.date) return s;
   if (roughNet(flight, now)) return "tbc"; // only a rough LL2 date: no countdown
   const t0 = new Date(flight.date).getTime();
+  if (HOLD_LIKE_LL2.test(String(flight.ll2Status || ""))) { // W4 (30 Nov, every flight): Hold / TBD / TBC is never Go or in flight
+    const lo = Date.parse(flight.liftoffConfirmed || "");
+    return Number.isFinite(lo) && now >= lo && now <= lo + IN_FLIGHT_FALLBACK_MS ? "inflight" : s;
+  }
   if (exactTime(flight) && Number.isFinite(t0) && now >= t0 && now <= t0 + IN_FLIGHT_FALLBACK_MS) return "inflight";
   return s;
+}
+// Launch Library statuses that never count as Go: past the old T-0 they keep the countdown / hold state (no "● T+", no
+// "Launched", the Road's launch box not done) until Launch Library says In Flight or there is a confirmed liftoff
+// (road.mission_alerts.liftoff_actual for this flight, already reached). Display only; the hold, re-time and stale-T-0
+// rules (2b1f93a) are unchanged.
+const HOLD_LIKE_LL2 = /^(Hold|TBD|TBC)$/;
+const isHeldPastT0 = (f, now = nowMs()) => !!(f && f.ll2Status === "Hold" && effectiveStatus(f, now) === "confirmed" && Number.isFinite(Date.parse(f.date || "")) && now >= Date.parse(f.date));
+// The top card's flight with a confirmed liftoff attached (only while Launch Library still says Hold / TBD / TBC).
+// Confirmed = the checker recorded Launch Library's In Flight (liftoff_source "ll2"), or a hand-entered liftoff more than
+// HERO_STALE_MANUAL_MS after the held T-0 (a time typed after the hold). A manual T-0 equal to the held T-0 is the pre-filled
+// plan, never proof of liftoff.
+function withConfirmedLiftoff(f, road) {
+  if (!f || f.placeholder || !HOLD_LIKE_LL2.test(String(f.ll2Status || ""))) return f;
+  const a = road && road.mission_alerts, iso = a && Number(a.flight) === Number(f.n) && a.liftoff_actual;
+  const ms = Date.parse(iso || ""), held = Date.parse(f.date || "");
+  if (!Number.isFinite(ms)) return f;
+  const ok = a.liftoff_source === "ll2" || (Number.isFinite(held) && ms - held > HERO_STALE_MANUAL_MS);
+  return ok ? { ...f, liftoffConfirmed: iso } : f;
 }
 
 // Dev-only overrides so we can screenshot states without waiting on a launch.
@@ -1237,6 +1259,40 @@ function withRoadFallback(f, road, now = nowMs()) {
 // (and at least every 3 h): { n, net, precision, status, window_start, window_end, pad, vehicles, updatedAt }. When Launch Library
 // fails (429 / error / blocked) and the visitor has no usable cache, the hero uses it instead of "Date to be confirmed", labelled
 // "as of HH:MM UK". Never invented: no file, a file older than 6 h, a logged / finished flight, or a bad time → the honest TBC.
+// H1 (30 Nov, every flight): an auto-logged card's headline is built from its result only, in the Flight 15 style
+// ("Flight 15 succeeds from Pad 2"); never invented details.
+function resultHeadline(n, outcome, pad) {
+  const from = pad ? ` from ${pad}` : "";
+  if (outcome === "success") return `Flight ${n} succeeds${from}`;
+  if (outcome === "partial") return `Flight ${n} partly succeeds${from}`;
+  if (outcome === "failure") return `Flight ${n} fails after liftoff${from}`;
+  return "";
+}
+// H1: an auto-logged card's photo is Bernardo's existing hand-picked photo for that flight: his recorded pick
+// (media_override.keep_image with a note / picked_by naming him, a local images/ copy) on one of the flight's Road entries.
+// The flight's own picture first (a pick on its Pad activity card: the vehicle on the pad), else the newest vehicle pick.
+// Never a new choice, never a Road/livestream still nobody picked; its credit stays on as the photo's badge.
+// No recorded pick -> the neutral placeholder, flagged (photo.placeholder_flag) so a person can choose one.
+const isBernardoPick = (mo) => !!(mo && mo.keep_image && /^images\//.test(String(mo.image || "")) && /\bBernardo\b/.test(String(mo.picked_by || "") + " " + String(mo.note || "")));
+function bernardoPicksFor(road, n) {
+  const out = [];
+  const take = (h, box) => { if (h && Number(h.flight) === Number(n) && isBernardoPick(h.media_override)) out.push({ h, pad: (box || h.box) === "pad" }); };
+  ((road && road.categories) || []).forEach((c) => ((c && c.history) || []).forEach((h) => take(h, c && c.id)));
+  const a = road && road.archive && (road.archive[n] || road.archive[String(n)]);
+  if (a && !Array.isArray(a)) [...(a.entries || []), ...(((a.summary || {}).items) || [])].forEach((h) => take(h && h.flight == null ? { ...h, flight: n } : h));
+  return out.sort((x, y) => (y.pad - x.pad) || ((Date.parse(y.h.at || "") || 0) - (Date.parse(x.h.at || "") || 0))).map((x) => x.h);
+}
+function loggedPhotoOf(road, n) {
+  const h = bernardoPicksFor(road, n)[0];
+  if (!h) return { thumb: RTF_PLACEHOLDER_IMG, gallery: [], placeholder_flag: true, picked_only: true };
+  // 30 Nov (Scripto): every carousel slot of an auto-logged card is one of Bernardo's picks for the flight (his card pick first),
+  // never an unpicked Road / livestream still or an automatic story photo; nothing he picked is dropped.
+  const seen = new Set(), gallery = [];
+  for (const x of bernardoPicksFor(road, n)) { const m = x.media_override; if (seen.has(m.image)) continue; seen.add(m.image);
+    gallery.push({ src: m.image, author: String(m.author || "").replace(/^@/, "") || "SpaceX", focus: m.crop && m.crop !== "center" ? m.crop : undefined }); }
+  return { thumb: h.media_override.image, gallery, picked: true, picked_only: true };
+}
+const RTF_PLACEHOLDER_IMG = "images/rtf-placeholder.jpg";
 const NEXT_LAUNCH_URL = "data/next-launch.json";
 const NEXT_LAUNCH_MAX_MS = 6 * 60 * 60 * 1000;
 function flightFromCheckerFile(j, now = nowMs()) {
@@ -1577,7 +1633,7 @@ function Countdown({ flight, road }) {
     return <div className="cd"><span className="cd-val cd-tbc">{pred ? pred.label : "Date to be confirmed"}</span></div>;
   }
   if (status === "inflight") {
-    const since = now - new Date(flight.date).getTime();
+    const since = now - new Date(flight.liftoffConfirmed || flight.date).getTime();
     if (exactTime(flight) && since >= 0) { // live T+ from liftoff
       return (
         <div className="cd cd-inflight" aria-label={`In flight, T plus ${hms(since)}`}>
@@ -1606,6 +1662,14 @@ function Countdown({ flight, road }) {
   if (status === "net" && dateOnlyNet(flight)) return <div className="cd"><span className="cd-val">{netDayLabel(flight)}</span></div>;
 
   const rawDiff = new Date(flight.date).getTime() - now;
+  if (isHeldPastT0(flight, now) && rawDiff >= -RESULT_PENDING_AFTER_MS) { // W4: on hold past the old T-0, never "Launching" / T+
+    return (
+      <div className="cd" aria-label="Countdown on hold">
+        <span className="cd-tag">T–</span>
+        <span className="cd-val">Hold</span>
+      </div>
+    );
+  }
   if (rawDiff < -RESULT_PENDING_AFTER_MS) {
     return <div className="cd"><span className="cd-val cd-tbc">Result pending</span></div>;
   }
@@ -1622,6 +1686,17 @@ function Countdown({ flight, road }) {
 
 // The Watch live badge only once the flight has a date (not for "Date to be confirmed" / a rough NET month).
 const showWatchBadge = (flight, status) => !!(flight && flight.date) && status !== "tbc";
+// active = the badge is a working link; live = it is red. 30 Nov (Scripto): while Launch Library says Hold / TBD / TBC (and the
+// flight is not in flight by a confirmed liftoff) the link keeps working but the badge stays neutral, never red.
+function watchBadgeState(flight, now, status = effectiveStatus(flight, now)) {
+  let active = status === "inflight";
+  if (!active && status !== "tbc" && flight.date && (!flight.fromRoad || exactTime(flight))) { // day-only road fallback has no T-0; a confirmed official time does
+    const t = new Date(flight.date).getTime();
+    active = now >= t - WATCH_LIVE_LEAD_MS && now <= t + WATCH_LIVE_TRAIL_MS;
+  }
+  const held = status !== "inflight" && HOLD_LIKE_LL2.test(String(flight.ll2Status || ""));
+  return { active, live: active && !held };
+}
 function WatchLiveBadge({ flight, now, done }) {
   if (done) return null; // mission complete (both stages resolved, or the manual override): no Watch live, like a past flight
   const status = effectiveStatus(flight, now);
@@ -1629,15 +1704,11 @@ function WatchLiveBadge({ flight, now, done }) {
   // No date yet (status "tbc"): still show the badge, just gray and not clickable.
   // Stay clickable for the whole in-flight window; otherwise use the usual
   // lead/trail timing around the scheduled T-0.
-  let active = status === "inflight";
-  if (!active && status !== "tbc" && flight.date && (!flight.fromRoad || exactTime(flight))) { // day-only road fallback has no T-0; a confirmed official time does
-    const t = new Date(flight.date).getTime();
-    active = now >= t - WATCH_LIVE_LEAD_MS && now <= t + WATCH_LIVE_TRAIL_MS;
-  }
+  const { active, live } = watchBadgeState(flight, now, status);
   const Tag = active ? "a" : "span";
   const linkProps = active ? { href: WATCH_LIVE_URL, target: "_blank", rel: "noopener noreferrer" } : {};
   return (
-    <Tag className={`watch-badge${active ? " watch-badge-live" : ""}`} {...linkProps}>
+    <Tag className={`watch-badge${live ? " watch-badge-live" : ""}`} {...linkProps}>
       <span className="watch-dot" />
       Watch live
     </Tag>
@@ -1660,7 +1731,7 @@ function NextFlightCard({ f, checkedAt, road, children }) {
   const win = confirmed && f.windowStart ? windowText(f, now) : null;
   const dateLabel = status === "net" ? "NET date" : status === "inflight" || status === "done" ? "Liftoff" : "Date";
   let dateText = "To be confirmed";
-  if (status === "inflight" || status === "done") dateText = f.date ? fmtLaunchedLondon(f.date) : dateText;
+  if (status === "inflight" || status === "done") dateText = f.date ? fmtLaunchedLondon(f.liftoffConfirmed || f.date) : dateText;
   else if (status !== "tbc" && f.date) dateText = fmtDateTimeLondon(f.date);
   if (status === "net" && dateOnlyNet(f)) dateText = ukStamp(f.date, false); // day only: the label is already "NET date", so not "NET 13 Nov"
   const rough = status === "tbc" ? roughNet(f, now) : null;
@@ -1735,6 +1806,10 @@ function cardPhotosOf(f, past, road) {
     seen.add(p.src);
     out.push(p);
   };
+  if (f.auto_logged && f.photo && f.photo.picked_only) { // auto-logged card: Bernardo's picks only (loggedPhotoOf), in his order
+    (f.photo.gallery || []).forEach((item) => item && add({ src: item.src || item.image, credit: item.credit || item.author || "SpaceX", label: null, focus: item.focus, vehicle: false }));
+    return out.length ? out : [{ src: undefined, label: "SpaceX", vehicle: false }];
+  }
   // automatic flight story (scripts/flight-story.js → road.archive[n].story_photos): the whole carousel, hero first
   const story = storyOf(road, f);
   if (story.length) {
@@ -1760,7 +1835,7 @@ function cardPhotosOf(f, past, road) {
   return out.length ? out : [{ src: undefined, label: "SpaceX", vehicle: false }];
 }
 // Thumb: the flight's own photo, else (placeholder or none) its first Road milestone photo.
-const thumbOf = (f, past, road) => { const sh = storyOf(road, f)[0]; if (sh) return sh.src; const t = f.photo && f.photo.thumb; return t && t !== RTF_PLACEHOLDER ? t : galleryOf({ photo: {} }, past)[0] || t; };
+const thumbOf = (f, past, road) => { if (f.auto_logged && f.photo && f.photo.picked_only) return f.photo.thumb; const sh = storyOf(road, f)[0]; if (sh) return sh.src; const t = f.photo && f.photo.thumb; if (f.photo && f.photo.placeholder_flag) return t; /* H1: an auto-logged flight with no hand-picked photo keeps the neutral placeholder, never an un-picked Road still */ return t && t !== RTF_PLACEHOLDER ? t : galleryOf({ photo: {} }, past)[0] || t; };
 function FlightCard({ f, open, onTap, onPhotoTap, register, road, listIndex = 0 }) {
   // Page 1's Road to Flight N: the flight's road.archive summary through pastRoadGroup (ids, text,
   // photos), minus the Launch date card (the date is already in this card's header). Launched flights only.
@@ -4839,7 +4914,7 @@ function StarshipTracker() {
   const pending = React.useRef(null);
   const now = useNow(false);
   const { flight: liveNext, checkedAt, settled: nextSettled } = useNextFlight();
-  const nextFlight = heroAfterHandoff(liveNext, rawRoad, now); // PREVIEW hand-off (logFlightFromResult)
+  const nextFlight = withConfirmedLiftoff(heroAfterHandoff(liveNext, rawRoad, now), rawRoad); // PREVIEW hand-off (logFlightFromResult)
   const handoffFleet = useFleet(); // PREVIEW hand-off: the next flight's vehicles for the rolled Road
   const road = React.useMemo(() => roadForHero(rawRoad, nextFlight.n, handoffFleet), [rawRoad, nextFlight.n, handoffFleet]); // rolls over with the top card
 
