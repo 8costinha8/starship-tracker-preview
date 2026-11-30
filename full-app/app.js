@@ -3083,7 +3083,9 @@ function pastCompactTiers(road, n, e) {
   }
   if (e.box === "faa") {
     const d = pastLastDay(e.text);
-    return d ? [`Launch licence${NL}Issued in ${pastMonthOf(d)}`, `Licence${NL}Issued in ${pastMonthOf(d)}`, `Issued in ${pastMonthOf(d)}`] : null;
+    // D3 (Bernardo, 30 Nov): the exact issue date from the entry's own date, day + short month, no year, no leading zero.
+    const dd = d ? `${Number(pastDayNum(d))} ${String(d).split(" ")[1]}` : "";
+    return dd ? [`Launch licence issued ${dd}`, `Licence issued ${dd}`, `Issued ${dd}`] : null;
   }
   const what = pastCompactWhat(e.box, e.text, e.vehicle);
   const day = pastLastDay(e.text) || pastEntryDay(road, n, e.box, e.vehicle);
