@@ -791,15 +791,21 @@ async function firestoreTokenCount() {
 
 // CI entry (env from mission-alert.yml). deps are injectable for offline tests.
 // PREVIEW scrub-cancel: live Launch Library status for flight n (same endpoint and flight pick as the checker). null on error.
-async function liveStatusFromLL2(n, fetchFn = (typeof fetch === "function" ? fetch : null), timeoutMs = LIVE_TIMEOUT_MS) {
+// PREVIEW p19: { store, now } → through the shared Launch Library cache + cap (ll2-cache.js; same URL as check-flights, so the
+// two share entries): a response < 8 min old is reused, cap / 429 → last good data, nothing cached → null.
+async function liveStatusFromLL2(n, fetchFn = (typeof fetch === "function" ? fetch : null), timeoutMs = LIVE_TIMEOUT_MS, { store = null, now = Date.now } = {}) {
   if (!fetchFn) return null;
-  const ac = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
-  let r;
-  try { r = await fetchFn("https://ll.thespacedevs.com/2.3.0/launches/upcoming/?search=Starship&limit=10&mode=list", ac ? { signal: ac.signal } : undefined); }
-  catch { return null; } finally { if (timer) clearTimeout(timer); }
-  if (!r || !r.ok) return null;
-  const j = await r.json();
+  const URL_ = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?search=Starship&limit=10&mode=list";
+  const once = async (u) => {
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
+    try { const r = await fetchFn(u, ac ? { signal: ac.signal } : undefined);
+      if (!r || !r.ok) { const e = new Error(`HTTP ${r && r.status}`); e.status = r && r.status; try { e.retryAfter = r.headers.get("retry-after"); } catch {} throw e; }
+      return await r.json(); } finally { if (timer) clearTimeout(timer); }
+  };
+  let j;
+  try { j = store ? (await require("./ll2-cache.js").get(URL_, { store, fetchJson: once, now, maxAgeMs: require("./ll2-cache.js").FRESH_5MIN_MS })).data : await once(URL_); }
+  catch { return null; }
   const nf = require("./next-flight.js");
   const l = (j.results || []).find((x) => nf.flightNumber(x && x.name) === n);
   return l ? { n, status: l.status && l.status.abbrev, date: l.net } : null;
@@ -852,7 +858,7 @@ async function runFromEnv(env = process.env, deps = {}) {
     roadPath, logPath, save: !dry_run, saveLog: !dry_run,
     send, log, now: deps.now, sleep: deps.sleep, tick_ms: deps.tick_ms,
     refreshRoad: deps.refreshRoad || (watching && env.CI ? () => refreshRoadFromMain(root) : undefined),
-    liveStatus: deps.liveStatus || (env.CI ? liveStatusFromLL2 : undefined),
+    liveStatus: deps.liveStatus || (env.CI ? (n) => liveStatusFromLL2(n, undefined, LIVE_TIMEOUT_MS, { store: require("./ll2-cache.js").liveStore() }) : undefined), // PREVIEW p19 shared LL2 cap
     claim: claims && claims.claim, claimExists: claims && claims.exists,
     preview: dry_run ? (deps.preview || previewFor({ countTokens: deps.countTokens || (env.FIREBASE_SERVICE_ACCOUNT ? firestoreTokenCount : null), log })) : undefined,
     history: ps.readLog(logPath).pushes,

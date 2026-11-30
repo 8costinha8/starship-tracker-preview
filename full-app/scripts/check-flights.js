@@ -232,21 +232,21 @@ function commitAndPush(flightN, label) {
 // network error / HTTP 5xx → up to 3 tries (5s, 10s); HTTP 429 → no retry in this run (free LL2 limit is 15 calls/hour; the next run is 15 min away).
 // Always sends an identifiable User-Agent (LL2 asks for one).
 const UA = "StarshipTracker/1.0 (+https://8costinha8.github.io/starship-tracker/)";
-function makeFetchJson({ fetchFn, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), log = console.log } = {}) {
+function makeFetchJson({ fetchFn, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), log = console.log, tries = 3 } = {}) {
   return async function fetchJson(url) {
     const f = fetchFn || (globalThis.fetch && (globalThis.fetch.__raw || globalThis.fetch));
     let lastErr;
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= tries; i++) {
       try {
         const r = await f(url, { headers: { "user-agent": UA, accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-        if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
+        if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; try { e.retryAfter = r.headers && r.headers.get ? r.headers.get("retry-after") : null; } catch {} throw e; }
         return await r.json();
       } catch (err) {
         lastErr = err;
         log(`Try ${i} failed for ${url}: ${err.message}`);
         if (err.status === 429) { log("::warning::Launch Library rate limit (HTTP 429) — not retrying in this run"); break; }
         if (err.status && err.status < 500) break; // other 4xx: retrying cannot help
-        if (i < 3) await sleep(5000 * i);
+        if (i < tries) await sleep(5000 * i);
       }
     }
     throw lastErr;
@@ -297,6 +297,8 @@ function liveDeps() {
     fetchJson,
     async loadState() { const snap = await stateRef.get(); return snap.exists ? snap.data() : null; },
     async saveState(st) { await stateRef.set(st); },
+    ll2Store: require("./ll2-cache.js").firestoreStore(db.collection("app-state").doc("ll2-cache")), // PREVIEW p19 shared LL2 cache + cap
+    ll2FetchOnce: makeFetchJson({ tries: 1 }), // one network attempt per counted call (the cap counts every call)
     async stampRun(iso) { await stateRef.set({ checkedAt: iso }, { merge: true }); }, // a run that skipped (LL2 down / no numbered flight) still counts as a run for the dead-man's switch
     writeNextLaunch: (snap, needsWrite) => { const f = path.join(__dirname, "..", "data", "next-launch.json"); let prev = null; try { prev = JSON.parse(fs.readFileSync(f, "utf8")); } catch {}
       if (needsWrite(prev, snap, Date.parse(snap.updatedAt))) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(snap, null, 2) + "\n"); } },
@@ -344,17 +346,27 @@ async function run(deps) {
   // PREVIEW p18 cadence (option C): 5 min near launch / during a hold, 15 min otherwise. Decided from the saved state only (next
   // flight's T-0, hold, liftoff) BEFORE any Launch Library or xAI call; a skipped tick saves nothing. CHECKER_FORCE=1 always runs.
   const prev0 = await deps.loadState();
+  let liftoffAt = null;
+  try { const ma = prev0 && deps.readRoad ? (deps.readRoad() || {}).mission_alerts : null; if (ma && Number(ma.flight) === Number(prev0.n) && ma.liftoff_actual) liftoffAt = ma.liftoff_actual; } catch {}
+  const tick = require("./checker-cadence.js").shouldRunTick({ now: now(), t0: prev0 && prev0.date, holdActive: !!(prev0 && (prev0.status === "hold" || prev0.raw === "Hold")), liftoffAt, lastRunAt: prev0 && prev0.lastRunAt });
   if (process.env.CHECKER_FORCE !== "1") {
-    let liftoffAt = null;
-    try { const ma = prev0 && deps.readRoad ? (deps.readRoad() || {}).mission_alerts : null; if (ma && Number(ma.flight) === Number(prev0.n) && ma.liftoff_actual) liftoffAt = ma.liftoff_actual; } catch {}
-    const tick = require("./checker-cadence.js").shouldRunTick({ now: now(), t0: prev0 && prev0.date, holdActive: !!(prev0 && (prev0.status === "hold" || prev0.raw === "Hold")), liftoffAt, lastRunAt: prev0 && prev0.lastRunAt });
     if (!tick.run) { console.log(`Cadence: ${tick.reason} — no Launch Library or xAI call this tick.`); return { notification: null, skipped: true, cadence: tick.cadence, reason: tick.reason }; }
     console.log(`Cadence: ${tick.reason}.`);
   }
   // 1. Get the real, current next-flight data (same source app.js uses)
+  // PREVIEW p19: through the shared Launch Library cache + cap (scripts/ll2-cache.js) when deps.ll2Store is given (live runs).
+  // 5-min mode reuses a response < 8 min old; cap reached → cached data; a 429 / backoff / error keeps the last good data but this
+  // run makes no push and saves nothing (same as "Launch Library unavailable").
+  const LC = require("./ll2-cache.js");
+  const ll2Get = async (url) => {
+    if (!deps.ll2Store) return deps.fetchJson(url);
+    const r = await LC.get(url, { store: deps.ll2Store, fetchJson: deps.ll2FetchOnce || deps.fetchJson, now, maxAgeMs: tick.cadence === 5 ? LC.FRESH_5MIN_MS : 0, log: console.log });
+    if (r.source === "429-cache" || r.source === "backoff-cache" || r.source === "error-cache") { const e = new Error(`Launch Library ${r.source} (last good data kept, no push this run)`); e.ll2Cache = r.source; throw e; }
+    return r.data;
+  };
   let json;
   try {
-    json = await deps.fetchJson(LL2_ENDPOINT);
+    json = await ll2Get(LL2_ENDPOINT);
   } catch (err) {
     if (deps.health) { try { deps.health.noteSource("ll2", false, err); } catch {} }
     // the run DID happen: stamp it so the next run does not count an LL2 outage as missed runs
@@ -435,7 +447,7 @@ async function run(deps) {
   if (current.outcome && prev.storyWrittenFor !== current.n) {
     console.log(`Flight ${current.n} result confirmed (${current.outcome}) — writing its story.`);
     try {
-      const full = await deps.fetchJson(launch.url);
+      const full = await ll2Get(launch.url);
       const flightData = {
         n: current.n,
         outcome: current.outcome,
