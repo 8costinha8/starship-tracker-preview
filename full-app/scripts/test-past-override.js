@@ -1,6 +1,7 @@
 /* PREVIEW (full-app) test, Tusk B1 (30 Nov): a manual override for a past Road box (road.box_overrides[n][box].latest, 15 Nov
    rule: a manual override wins) is shown word for word on the Flight Log card, never re-compacted; rows with no override keep
-   the compact "what / when" wording. Every flight; offline, nothing fetched, sent or written.
+   the compact "what / when" wording. Every box type (30 Nov scope: FAA, Pad, Cryo, Raptor, Static and any other), every
+   flight; date wording of non-override rows is untouched. Offline, nothing fetched, sent or written.
    node scripts/test-past-override.js   (ROOT_DIR=<full-app dir> runs it against another tree's app.js, e.g. 569c32a) */
 const fs = require("fs"), path = require("path");
 const ROOT = process.env.ROOT_DIR ? path.resolve(process.env.ROOT_DIR) : path.join(__dirname, "..");
@@ -39,10 +40,13 @@ const rows = (r, n) => A.pastSummary(r, n).map((e) => ({ box: e.box, vehicle: e.
 const show = (e) => (e ? JSON.stringify(e.text) : "none");
 for (const n of [15, 14]) {
   const plain = rows(base, n);
-  for (const [box, line] of [["faa", "Licence modified 2 Mar"], ["pad", "Stacked 10 Nov · Wet dress 12 Nov"]]) {
+  const BOXES = [...new Set(plain.map((e) => e.box))];
+  check(["cryo", "raptor", "static", "pad", "faa"].every((b) => BOXES.includes(b)), `[F${n}] past card has every box type (${BOXES.join(", ")})`);
+  const LINES = { faa: "Licence modified 2 Mar", pad: "Stacked 10 Nov · Wet dress 12 Nov", cryo: "Cryo proof testing done 3 Oct (manual)", raptor: "All engines installed 20 Oct (manual)", static: "Static fire done 5 Nov (manual)" };
+  for (const [box, line] of BOXES.map((b) => [b, LINES[b] || `Manual line for ${b} 1 Dec`])) {
     const r = JSON.parse(JSON.stringify(base)); r.box_overrides = { [n]: { [box]: { status: "done", statusText: "Complete", latest: line } } };
-    const got = rows(r, n), o = got.find((e) => e.box === box);
-    check(!!o && o.text === line && JSON.stringify(o.tiers) === JSON.stringify([line]), `[F${n} ${box}] override shown word for word, no compaction: want ${JSON.stringify(line)}, got ${show(o)} (tiers ${o ? JSON.stringify(o.tiers) : "-"})`);
+    const got = rows(r, n), mine = got.filter((e) => e.box === box), o = mine.find((e) => e.text !== line) || mine[0];
+    check(mine.length > 0 && mine.every((e) => e.text === line && JSON.stringify(e.tiers) === JSON.stringify([line])), `[F${n} ${box}] override shown word for word on every ${box} row, no compaction: want ${JSON.stringify(line)}, got ${show(o)} (${mine.length} row(s); tiers ${o ? JSON.stringify(o.tiers) : "-"})`);
     const others = got.filter((e) => e.box !== box), plainOthers = plain.filter((e) => e.box !== box);
     check(JSON.stringify(others) === JSON.stringify(plainOthers), `[F${n} ${box}] rows with no override unchanged (${others.length} rows)`);
   }
