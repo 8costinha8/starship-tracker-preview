@@ -4,8 +4,8 @@
     "B23",
     "S43"
   ],
-  "updated": "5 Dec",
-  "updatedAt": "2026-12-05T06:00:41.301Z",
+  "updated": "6 Dec",
+  "updatedAt": "2026-12-06T06:00:45.825Z",
   "categories": [
     {
       "id": "cryo",
@@ -659,6 +659,131 @@
       "latest": "Ship 43 completed a single-engine…",
       "history": [
         {
+          "id": "x-2129248360901030299",
+          "date": "5 Dec",
+          "log_date": "5 Dec",
+          "at": "2026-12-05T16:15:43.000Z",
+          "time_known": true,
+          "text": "Ship 43 fired all six engines in a full-length static fire.",
+          "card_text": "Ship 43 fired all six engines in a full-length static fire.",
+          "log_text": "Ship 43 fired all six engines in a full-length static fire.",
+          "x_text": "Ship 43 fired all six engines in a full-length static fire.",
+          "status_line": "Ship 43 static fire done.",
+          "url": "https://x.com/NASASpaceflight/status/2129248360901030299",
+          "src": "@NASASpaceflight",
+          "best_source": {
+            "url": "https://x.com/SpaceX/status/2129625872361525345",
+            "src": "@SpaceX"
+          },
+          "trust": "trusted",
+          "stage": "static",
+          "hardware": "S43",
+          "flight": 16,
+          "milestone": {
+            "key": "static_fire|16|S43",
+            "type": "static_fire",
+            "flight": 16,
+            "hardware": "S43",
+            "phase": "completed",
+            "firing": "multi"
+          },
+          "complete": true,
+          "first_report": "https://x.com/NASASpaceflight/status/2129248360901030299",
+          "split_from": "x-2129006007086989559",
+          "lead_rule": "newest-milestone",
+          "no_push": true,
+          "updates": [
+            {
+              "date": "5 Dec",
+              "at": "2026-12-05T16:15:43.000Z",
+              "text": "SpaceX conducted a six-engine static fire of Ship 43.",
+              "card_text": "SpaceX conducted a six-engine static fire of Ship 43.",
+              "url": "https://x.com/NASASpaceflight/status/2129248360901030299",
+              "src": "@NASASpaceflight",
+              "same_event": true,
+              "own_post": true
+            },
+            {
+              "date": "5 Dec",
+              "at": "2026-12-05T16:15:50.000Z",
+              "text": "SpaceX conducts Six Engine Static Fire of Ship 43",
+              "card_text": "SpaceX conducts Six Engine Static Fire of Ship 43",
+              "url": "https://x.com/NASASpaceflight/status/2129248390932275695",
+              "src": "@NASASpaceflight",
+              "tier": 2,
+              "same_event": true
+            },
+            {
+              "date": "5 Dec",
+              "at": "2026-12-05T18:15:58.000Z",
+              "text": "Ship 43 conducts six engine static fire test at SpaceX Massey's. ➡",
+              "card_text": "Ship 43 conducts six engine static fire test at SpaceX Massey's. ➡",
+              "url": "https://x.com/NASASpaceflight/status/2129278621407981867",
+              "src": "@NASASpaceflight",
+              "tier": 2,
+              "same_event": true
+            },
+            {
+              "date": "5 Dec",
+              "at": "2026-12-05T18:33:44.000Z",
+              "text": "Ship 43 completed a full duration static fire at the Massey outpost.",
+              "card_text": "Ship 43 completed a full duration static fire at the Massey outpost.",
+              "url": "https://x.com/LabPadre/status/2129283095127851485",
+              "src": "@LabPadre",
+              "same_event": true
+            },
+            {
+              "date": "5 Dec",
+              "at": "2026-12-05T19:52:52.000Z",
+              "text": "Ship 43 has completed a six-engine static fire at Massey's!",
+              "card_text": "Ship 43 has completed a six-engine static fire at Massey's!",
+              "url": "https://x.com/RGVaerialphotos/status/2129303008249106546",
+              "src": "@RGVaerialphotos",
+              "tier": 2,
+              "same_event": true
+            },
+            {
+              "date": "5 Dec",
+              "at": "2026-12-05T21:39:33.000Z",
+              "text": "Ship 43 has completed its 6 engine static fire test and has since been detanked!!",
+              "card_text": "Ship 43 has completed its 6 engine static fire test and has since been detanked!!",
+              "url": "https://x.com/Blobifie/status/2129329857956110835",
+              "src": "@Blobifie",
+              "tier": 2,
+              "same_event": true
+            },
+            {
+              "date": "6 Dec",
+              "at": "2026-12-06T17:15:49.000Z",
+              "text": "Full duration six-engine static fire with Starship 43",
+              "card_text": "Full duration six-engine static fire with Starship 43",
+              "url": "https://x.com/SpaceX/status/2129625872361525345",
+              "src": "@SpaceX",
+              "tier": 2,
+              "same_event": true
+            }
+          ],
+          "x_posts": [
+            "2129248360901030299",
+            "2129248390932275695",
+            "2129278621407981867",
+            "2129283095127851485",
+            "2129303008249106546",
+            "2129329857956110835",
+            "2129625872361525345"
+          ],
+          "media_override": {
+            "post_url": "https://x.com/SpaceX/status/2129625872361525345",
+            "post_id": "2129625872361525345",
+            "author": "SpaceX",
+            "type": "photo",
+            "image": "images/s43-static-six-engine-spacex.jpg",
+            "keep_image": true,
+            "note": "Manual (Bernardo, 6 Dec 17:44 UK, card answer 'Use photo 1'): Ship 43's six-engine full-duration static fire, frame from SpaceX's own video. Credit: SpaceX. Card: Static fires · Ship 43. Never auto-swap."
+          },
+          "imageChecked2": true
+        },
+        {
           "id": "x-2129006007086989559",
           "date": "5 Dec",
           "log_date": "5 Dec",
@@ -705,17 +830,23 @@
             "2129006007086989559",
             "2129005592698384886",
             "2129010455108800630",
-            "2129017149859807627"
+            "2129017149859807627",
+            "2129248390932275695",
+            "2129248360901030299",
+            "2129278621407981867",
+            "2129283095127851485",
+            "2129303008249106546",
+            "2129329857956110835"
           ],
           "xChecked": true,
           "imageChecked2": true,
           "media_override": {
-            "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-            "post_id": "2129017149859807627",
-            "author": "RGVaerialphotos",
+            "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+            "post_id": "2129329857956110835",
+            "author": "Blobifie",
             "type": "video",
-            "image": "https://pbs.twimg.com/amplify_video_thumb/2129016834141847552/img/yuGA7VtxA23yad46.jpg",
-            "video_url": "https://video.twimg.com/amplify_video/2129016834141847552/vid/avc1/3838x2158/gWK9RfIujLcYXDJG.mp4"
+            "image": "https://pbs.twimg.com/amplify_video_thumb/2129329740519784449/img/PXkjfnwTx2yC6Cws.jpg",
+            "video_url": "https://video.twimg.com/amplify_video/2129329740519784449/vid/avc1/1920x1080/lVGTCERGtjBfebt5.mp4"
           },
           "tier": 2,
           "milestone": {
@@ -764,22 +895,22 @@
           "review_source": "NASASpaceFlight.com",
           "photo_alternatives": [
             {
-              "image": "https://pbs.twimg.com/amplify_video_thumb/2129016834141847552/img/yuGA7VtxA23yad46.jpg",
+              "image": "https://pbs.twimg.com/amplify_video_thumb/2129329740519784449/img/PXkjfnwTx2yC6Cws.jpg",
               "type": "video",
-              "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-              "author": "RGVaerialphotos"
+              "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+              "author": "Blobifie"
             },
             {
               "image": "https://pbs.twimg.com/amplify_video_thumb/2129009763270938624/img/Zb7_mGTmnizn_Dax.jpg",
               "type": "video",
-              "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-              "author": "RGVaerialphotos"
+              "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+              "author": "Blobifie"
             },
             {
               "image": "https://pbs.twimg.com/amplify_video_thumb/2129010247956406272/img/mtHcH2nuCxVrTUJL.jpg",
               "type": "video",
-              "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-              "author": "RGVaerialphotos"
+              "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+              "author": "Blobifie"
             },
             {
               "image": "https://pbs.twimg.com/media/HYtkqLXbkAE0v9l.jpg",
@@ -818,6 +949,36 @@
                 "author": "RGVaerialphotos",
                 "tier": 2,
                 "at": "2026-12-05T00:56:58.000Z"
+              },
+              {
+                "post_id": "2129248390932275695",
+                "author": "NASASpaceflight",
+                "tier": 2,
+                "at": "2026-12-05T16:15:50.000Z"
+              },
+              {
+                "post_id": "2129248360901030299",
+                "author": "NASASpaceflight",
+                "tier": 2,
+                "at": "2026-12-05T16:15:43.000Z"
+              },
+              {
+                "post_id": "2129278621407981867",
+                "author": "NASASpaceflight",
+                "tier": 2,
+                "at": "2026-12-05T18:15:58.000Z"
+              },
+              {
+                "post_id": "2129303008249106546",
+                "author": "RGVaerialphotos",
+                "tier": 2,
+                "at": "2026-12-05T19:52:52.000Z"
+              },
+              {
+                "post_id": "2129329857956110835",
+                "author": "Blobifie",
+                "tier": 2,
+                "at": "2026-12-05T21:39:33.000Z"
               }
             ],
             "confirmed": true,
@@ -973,22 +1134,22 @@
           "edited": true,
           "photo_alternatives": [
             {
-              "image": "https://pbs.twimg.com/amplify_video_thumb/2129016834141847552/img/yuGA7VtxA23yad46.jpg",
+              "image": "https://pbs.twimg.com/amplify_video_thumb/2129329740519784449/img/PXkjfnwTx2yC6Cws.jpg",
               "type": "video",
-              "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-              "author": "RGVaerialphotos"
+              "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+              "author": "Blobifie"
             },
             {
               "image": "https://pbs.twimg.com/amplify_video_thumb/2129009763270938624/img/Zb7_mGTmnizn_Dax.jpg",
               "type": "video",
-              "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-              "author": "RGVaerialphotos"
+              "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+              "author": "Blobifie"
             },
             {
               "image": "https://pbs.twimg.com/amplify_video_thumb/2129010247956406272/img/mtHcH2nuCxVrTUJL.jpg",
               "type": "video",
-              "post_url": "https://x.com/RGVaerialphotos/status/2129017149859807627",
-              "author": "RGVaerialphotos"
+              "post_url": "https://x.com/Blobifie/status/2129329857956110835",
+              "author": "Blobifie"
             },
             {
               "image": "https://pbs.twimg.com/media/HYtkqLXbkAE0v9l.jpg",
@@ -2490,6 +2651,45 @@
   },
   "feed_items": [
     {
+      "id": "news-mxar3z28-a81ee1",
+      "kind": "news",
+      "title": "🚀 Starship",
+      "body": "Ship 43 completed a full duration static fire at the Massey outpost.",
+      "url": "https://x.com/LabPadre/status/2129283095127851485",
+      "at": "2026-12-05T18:33:44.000Z",
+      "date": "5 Dec",
+      "flight": 16,
+      "box": "static",
+      "event_at": "2026-12-05T00:30:22.000Z",
+      "event_card": "x-2129248360901030299",
+      "src": "@LabPadre"
+    },
+    {
+      "id": "news-mxam6heg-22b0b9",
+      "kind": "news",
+      "title": "🚀 Starship",
+      "body": "SpaceX conducted a six-engine static fire of Ship 43.",
+      "url": "https://x.com/NASASpaceflight/status/2129248360901030299",
+      "at": "2026-12-05T16:15:43.000Z",
+      "date": "5 Dec",
+      "flight": 16,
+      "box": "static",
+      "event_at": "2026-12-05T00:30:22.000Z",
+      "event_card": "x-2129248360901030299",
+      "src": "@NASASpaceflight"
+    },
+    {
+      "id": "news-mxalk1j4-9ca71f",
+      "kind": "news",
+      "title": "🚀 Starship",
+      "body": "Super Heavy booster was positioned horizontally in the Starbase Gigabay.",
+      "url": "https://x.com/SpaceX/status/2129243969599254697",
+      "at": "2026-12-05T15:58:16.000Z",
+      "date": "5 Dec",
+      "flight": 16,
+      "src": "@SpaceX"
+    },
+    {
       "id": "news-mx9nw0tc-c763d5",
       "kind": "news",
       "title": "🚀 Starship",
@@ -2901,42 +3101,6 @@
       "flight": 15,
       "src": "@Blobifie",
       "later_flight": true
-    },
-    {
-      "id": "news-mwfpvcxk-0a40f7",
-      "kind": "news",
-      "title": "🚀 Starship",
-      "body": "Starship launched on Flight 15 and booster catch was called off.",
-      "url": "https://x.com/SpaceNews_Inc/status/2121412342994858309",
-      "at": "2026-11-14T01:18:11.000Z",
-      "date": "14 Nov",
-      "flight": 15,
-      "src": "@SpaceNews_Inc"
-    },
-    {
-      "id": "news-mwfndx0w-79c0e0",
-      "kind": "news",
-      "title": "🚀 Starship",
-      "body": "Starship entered a long coast phase around Earth.",
-      "url": "https://x.com/SpaceX/status/2121394839954874797",
-      "at": "2026-11-14T00:08:38.000Z",
-      "date": "14 Nov",
-      "flight": 15,
-      "src": "@SpaceX"
-    },
-    {
-      "id": "news-mwfnbr3c-b53f69",
-      "kind": "news",
-      "title": "🚀 Starship",
-      "body": "Ship 42 deployed twenty six V3 Starlink satellites and closed its payload bay door.",
-      "url": "https://x.com/LabPadre/status/2121394419421077960",
-      "at": "2026-11-14T00:06:57.000Z",
-      "date": "14 Nov",
-      "flight": 15,
-      "src": "@LabPadre",
-      "later_flight": true,
-      "hidden": true,
-      "why": "C1 cap"
     }
   ],
   "hardware_flights": {
@@ -3019,21 +3183,21 @@
     "https://pbs.twimg.com/amplify_video_thumb/2129016834141847552/img/yuGA7VtxA23yad46.jpg": "images/cache/amplify_video_thumb_2129016834141847552_img_yuGA7VtxA23yad46.jpg",
     "https://pbs.twimg.com/media/HYtkoy3b0AA9G9r.jpg": "images/cache/media_HYtkoy3b0AA9G9r.jpg",
     "https://pbs.twimg.com/amplify_video_thumb/2128823871344181248/img/r_yat1jkQddE41jU.jpg": "images/cache/amplify_video_thumb_2128823871344181248_img_r_yat1jkQddE41jU.jpg",
-    "https://pbs.twimg.com/amplify_video_thumb/2129021124889509888/img/wZPSbCX_tkVk1ZHu.jpg": "images/cache/amplify_video_thumb_2129021124889509888_img_wZPSbCX_tkVk1ZHu.jpg"
+    "https://pbs.twimg.com/amplify_video_thumb/2129021124889509888/img/wZPSbCX_tkVk1ZHu.jpg": "images/cache/amplify_video_thumb_2129021124889509888_img_wZPSbCX_tkVk1ZHu.jpg",
+    "https://pbs.twimg.com/amplify_video_thumb/2129329740519784449/img/PXkjfnwTx2yC6Cws.jpg": "images/cache/amplify_video_thumb_2129329740519784449_img_PXkjfnwTx2yC6Cws.jpg"
   },
   "self_check": {
-    "at": "2026-12-05T06:00:40.468Z",
-    "fixes": 13,
+    "at": "2026-12-06T06:00:45.039Z",
+    "fixes": 6,
     "flags": 9,
     "counts": {
-      "missing-row": 2,
-      "past-tense": 1,
-      "source-badge": 5,
-      "image-cache": 5
+      "event-time": 2,
+      "source-badge": 3,
+      "image-cache": 1
     },
     "judge_calls": 0,
     "flagged": [
-      "[render-tense] Road card Static fires · Ship 43: \"Propellant loading started ahead of Ship 43's potential static fire test.\" is a headline fragment (no subject article / auxiliary)",
+      "[render-tense] Road card Static fires · Ship 43 › 5 Dec · 00:15: \"Propellant loading started ahead of Ship 43's potential static fire test.\" is a headline fragment (no subject article / auxiliary)",
       "[render-tense] Road card Static fires · Ship 43 › 4 Dec · 21:10: \"Static fires: In progress (4 Dec).\" has no verb (fragment)",
       "[render-tense] Road card Static fires · Ship 43 › 4 Dec · 13:51: \"TFRs active for potential Flight 16 static fires.\" has no verb (fragment)",
       "[render-tense] Flight Log raptor Ship 43 26 Oct: \"Due to receive all six Raptor 3 engines at Mega Bay 2.\" has no verb (fragment)",
@@ -3085,6 +3249,42 @@
     }
   ],
   "feed_archive": [
+    {
+      "id": "news-mwfpvcxk-0a40f7",
+      "kind": "news",
+      "title": "🚀 Starship",
+      "body": "Starship launched on Flight 15 and booster catch was called off.",
+      "url": "https://x.com/SpaceNews_Inc/status/2121412342994858309",
+      "at": "2026-11-14T01:18:11.000Z",
+      "date": "14 Nov",
+      "flight": 15,
+      "src": "@SpaceNews_Inc"
+    },
+    {
+      "id": "news-mwfndx0w-79c0e0",
+      "kind": "news",
+      "title": "🚀 Starship",
+      "body": "Starship entered a long coast phase around Earth.",
+      "url": "https://x.com/SpaceX/status/2121394839954874797",
+      "at": "2026-11-14T00:08:38.000Z",
+      "date": "14 Nov",
+      "flight": 15,
+      "src": "@SpaceX"
+    },
+    {
+      "id": "news-mwfnbr3c-b53f69",
+      "kind": "news",
+      "title": "🚀 Starship",
+      "body": "Ship 42 deployed twenty six V3 Starlink satellites and closed its payload bay door.",
+      "url": "https://x.com/LabPadre/status/2121394419421077960",
+      "at": "2026-11-14T00:06:57.000Z",
+      "date": "14 Nov",
+      "flight": 15,
+      "src": "@LabPadre",
+      "later_flight": true,
+      "hidden": true,
+      "why": "C1 cap"
+    },
     {
       "id": "news-mwfn8vp4-3123db",
       "kind": "news",
@@ -3324,7 +3524,7 @@
         "vehicleId": "B23",
         "flight": 16,
         "label": "Round 2 · 28–30 Oct",
-        "text": "Booster 23's second visit to Massey's had no visible testing (unconfirmed).",
+        "text": "Booster 23's second visit to Massey's showed no visible testing.",
         "url": "https://x.com/YouTubeify/status/2116198873345544505",
         "at": "2026-10-28",
         "endAt": "2026-10-30",
@@ -4152,7 +4352,7 @@
         "vehicleId": "B23",
         "flight": 16,
         "label": "From 30 Oct",
-        "text": "Engine installation under way since 30 Oct.",
+        "text": "Engine installation under way.",
         "url": "https://www.nasaspaceflight.com/2026/10/spacex-flight-15-16-milestones/",
         "at": "2026-10-30",
         "sources": [
@@ -4192,26 +4392,24 @@
         "beatDate": "18 Oct"
       },
       {
-        "id": "pill-S43-raptor-r1",
+        "id": "pill-S43-raptor-f16-r1",
         "box": "raptor",
         "vehicle": "Ship 43",
         "vehicleId": "S43",
         "flight": 16,
-        "label": "From 26 Oct",
-        "text": "Engine installation under way since 26 Oct.",
+        "label": "Round 1 · 26 Oct",
+        "text": "Due to receive all six Raptor 3 engines at Mega Bay 2.",
         "url": "https://x.com/Blobifie/status/2114673311045353935",
+        "links": 1,
         "at": "2026-10-26",
+        "endAt": "2026-10-26",
         "sources": [
           {
-            "handle": "Blobifie",
-            "outlet": "Blobifie",
-            "url": "https://x.com/Blobifie/status/2114673311045353935",
-            "tier": 2,
-            "band": 3
+            "url": "https://x.com/Blobifie/status/2114673311045353935"
           }
         ],
-        "milestoneKind": "engines",
-        "links": 1,
+        "sourceId": "review-2114673311045353935",
+        "sourceDate": "26 Oct",
         "cardId": "rtf-raptor-S43",
         "beatId": "beat-2114673311045353935",
         "beatDate": "26 Oct"
@@ -4393,6 +4591,30 @@
         "cardId": "rtf-static-B22",
         "beatId": "rtf-static-B22",
         "beatDate": ""
+      },
+      {
+        "id": "pill-S43-static-f16-lead-x-2129248360901030299",
+        "box": "static",
+        "vehicle": "Ship 43",
+        "vehicleId": "S43",
+        "flight": 16,
+        "label": "Round 2 · 5 Dec",
+        "text": "Ship 43 fired all six engines in a full-length static fire.",
+        "url": "https://x.com/NASASpaceflight/status/2129248360901030299",
+        "links": 1,
+        "at": "2026-12-05T16:15:43.000Z",
+        "endAt": "2026-12-05T16:15:43.000Z",
+        "sources": [
+          {
+            "url": "https://x.com/NASASpaceflight/status/2129248360901030299"
+          }
+        ],
+        "sourceId": "x-2129248360901030299",
+        "sourceDate": "5 Dec",
+        "cardId": "rtf-static-S43",
+        "beatId": "x-2129248360901030299",
+        "beatDate": "5 Dec",
+        "lead_rule": "newest-milestone"
       }
     ],
     "beats": [
@@ -4890,12 +5112,14 @@
   "milestones": {
     "S43": {
       "static_fire": {
-        "count": 1,
+        "count": 2,
         "dates": [
-          "2026-12-05T00:12:41.000Z"
+          "2026-12-05T00:12:41.000Z",
+          "2026-12-05T16:15:50.000Z"
         ],
         "src": [
-          "https://x.com/LabPadre/status/2129006007086989559"
+          "https://x.com/LabPadre/status/2129006007086989559",
+          "https://x.com/NASASpaceflight/status/2129248390932275695"
         ]
       }
     }

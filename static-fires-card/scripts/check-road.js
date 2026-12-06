@@ -1526,11 +1526,12 @@ async function run(opts = {}) {
         const fr = fleetMod.ingest(fleetReg, xf.posts, { road, now: clock(), log });
         fleetPushes = fr.pushes.filter((d) => d.push).map((d) => d.n);
         for (const d of fr.pushes.filter((x) => !x.push)) log(`fleet: no push ${d.key} — ${d.reason}`);
-        let fleetCands = [];
-        if (opts.fleetProbe !== false) { try { fleetCands = (await fleetMod.screenImages(fleetReg, { log, ...(opts.fleetProbe ? { probe: opts.fleetProbe } : {}) })).candidates || []; } catch (e) { log(`fleet image check skipped: ${e.message}`); } }
+        let fleetCands = [], fleetPicks = [];
+        if (opts.fleetProbe !== false) { try { const sc = await fleetMod.screenImages(fleetReg, { log, ...(opts.fleetProbe ? { probe: opts.fleetProbe } : {}) }); fleetCands = sc.candidates || []; fleetPicks = sc.picks || []; } catch (e) { log(`fleet image check skipped: ${e.message}`); } }
         try { // 24 Nov: fleet photo candidates (no swap) and direction-flip holds → data/needs-review.json
           const nr = path.join(path.dirname(fleetPath), "needs-review.json");
           if (save && fleetCands.length) { const n = require("./photo-candidates.js").writeCandidates(nr, fleetCands, clock()); if (n) { fleetNRDirty = true; log(`fleet: ${n} photo candidate(s) queued for review`); } }
+          if (save && fleetPicks.length) { const n = require("./photo-candidates.js").writePicks(nr, fleetPicks, clock()); if (n) { fleetNRDirty = true; log(`fleet: ${n} photo pick(s) asked for (picture removed, no swap)`); } } // 6 Dec
           if (save && (fr.review || []).length) { const n = require("./self-check.js").writeReview(fr.review.map((r) => ({ type: r.type, item: `${r.vehicle} ${r.post}`, values: [r.rewrite], sources: [r.post], reason: `rewrite flips the source's direction ("${r.source}")`, msg: `move_direction ${r.vehicle}: "${r.rewrite}" vs source "${r.source}"` })), nr, clock()); if (n) fleetNRDirty = true; }
         } catch (e) { log(`fleet review queue skipped: ${e.message}`); }
         const cur = new Set((road.vehicles || []).map(String)), owned = new Set();
@@ -1763,6 +1764,10 @@ async function run(opts = {}) {
       const SEC = require("./same-event-cache.js"), seFile = opts.sameEventCacheFile || SEC.FILE;
       const done = require("./same-claim.js").collapseSameEvent(road, SEC.load(seFile), { log });
       if (done.length) changed = true;
+      // 6 Dec: the newest milestone leads its card (a later all-engine firing is its own event, not an update of the single-engine row)
+      const srcList = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(path.dirname(roadPath), "data", "review-sources.json"), "utf8")); return j.sources || j; } catch { return []; } })();
+      const led = require("./same-claim.js").leadNewestMilestone(road, { sources: srcList, log });
+      if (led.length) { changed = true; applyMediaPicks(road, opts.mediaPicks || loadMediaPicks()); } // a recorded pick for the new lead row applies at once
     } catch (e) { log(`same-claim collapse skipped (${e.message})`); }
   }
   // 4a-pc. Photo badge credits (scripts/photo-credits.js): the text + handle of each new post whose photo the Road or the

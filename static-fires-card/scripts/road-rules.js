@@ -320,7 +320,8 @@
     return h;
   }
   function shortStatusText(text, vehicleHint) {
-    const raw = String(text || "").replace(/[’']/g, "'").trim();
+    const raw = String(text || "").replace(/[’']/g, "'").trim()
+      .replace(/\bhad no visible testing \(unconfirmed\)/i, "showed no visible testing"); // 6 Dec: stored lines lose the bracket too
     if (!raw) return raw;
     const V = vehicleNameOf(raw, vehicleHint);
     const stacked = /\bthen\b|\bafter an overnight\b|\bNSF reports\b|\bmost likely\b|\bSpaceX has not\b|\bof about 12 hours\b|\bahead of the trip\b|\bthe purpose is unconfirmed\b|\ban ambient pressure test is unconfirmed\b|\bfor (?:Ship|Booster) \d+ cryo testing/i.test(raw)
@@ -335,7 +336,7 @@
       || (/visit to Massey's/i.test(raw) && /unconfirmed/i.test(raw) && !/left Massey's/i.test(raw));
     if (visitLead || (/no visible testing/i.test(raw) && !/left Massey's/i.test(raw))) {
       const n = /second visit/i.test(raw) ? "second visit" : (/visit\s+(\d+)/i.test(raw) ? ("visit " + RegExp.$1) : "visit");
-      return V + "'s " + n + " to Massey's had no visible testing (unconfirmed).";
+      return V + "'s " + n + " to Massey's showed no visible testing."; // 6 Dec (Bernardo): no "(unconfirmed)" bracket
     }
     if (/two cryo proof tests|NSF reports two tests|two tests that day/i.test(raw)) {
       return V + " completed two cryo proof tests at Massey's.";
@@ -403,8 +404,42 @@
     return true;
   }
 
+  // 6 Dec (Tusk): a headline whose date line is "From <date>" never repeats that date in its text
+  // ("From 26 Oct | Engine installation under way since 26 Oct." -> "... under way."). General rule.
+  function noRepeatFromDate(label, text) {
+    const t = String(text || "");
+    const m = String(label || "").match(/(?:^|·\s*)From\s+(\d{1,2}\s+[A-Z][a-z]{2})\b/);
+    if (!m || !t) return t;
+    const d = m[1].replace(/\s+/, "\\s+");
+    const re = new RegExp("\\s*(?:,\\s*)?(?:\\(\\s*)?\\b(?:since|from|on)\\s+" + d + "\\b(?:\\s*\\))?", "i");
+    const out = t.replace(re, "").replace(/\s+([.,;!?])/g, "$1").trim();
+    return out || t;
+  }
+
+  // F (6 Dec, Bernardo via Tusk, every Road card): plain words, no jargon. Display only; the stored text is untouched.
+  // Abbreviations become words, "STATIC FIRE:"-style shouting prefixes go, test-site nicknames read naturally.
+  const PLAIN_SUBS = [
+    [/^\s*(?:STATIC FIRE|CRYO(?: TEST)?|ROLLOUT|UPDATE|BREAKING|NEW)\s*[:!-]+\s*/i, ""],
+    [/\bTFRs\b/g, "airspace closures"], [/\bTFR\b/g, "airspace closure"],
+    [/\bWDRs?\b/g, "fuelling rehearsal"], [/\bwet dress rehearsal\b/gi, "fuelling rehearsal"],
+    [/\bSFs\b/g, "static fires"], [/\bSF\b/g, "static fire"],
+    [/\bOLM\b/g, "launch mount"], [/\bOLP\b/g, "launch pad"], [/\bQD arm\b/gi, "fuelling arm"], [/\bQD\b/g, "fuelling arm"],
+    [/\bGSE\b/g, "ground equipment"], [/\bLOX\b/g, "liquid oxygen"], [/\bCH4\b/g, "methane"],
+    [/\bspin[- ]prime\b/gi, "engine spin-up test"], [/\bprop(?:ellant)? load(?:ing)?\b/gi, "fuelling"],
+    [/\bdetank(?:ed|ing)?\b/gi, (m) => /ing$/i.test(m) ? "draining the propellant" : /ed$/i.test(m) ? "drained of propellant" : "drain the propellant"],
+    [/\b(?:the )?Massey(?:'s)? outpost\b/gi, "Massey's"], [/\bMassey\b(?!['’]s)/g, "Massey's"], [/\bMegabay[- ]?(\d)\b/gi, "Mega Bay $1"],
+    [/\bsingle engine\b/gi, "single-engine"], [/\bstatic fire test\b/gi, "static fire"],
+  ];
+  function plainWords(text) {
+    let t = String(text == null ? "" : text);
+    if (!t) return t;
+    for (const [re, to] of PLAIN_SUBS) t = t.replace(re, to);
+    t = t.replace(/\s{2,}/g, " ").trim();
+    return t ? t[0].toUpperCase() + t.slice(1) : t;
+  }
+
   return { padScoped, fixPadSummary, isOtherPad, condenseRows, claimKey, sourceRank, CLAIM_WIN, PENDING, MERGE_MS, MOVE_MERGE_MS, PHOTO_WIN, PHOTO_LEAD, TEST_BOXES, statusText, mergeStatus, stickyRoad, headlineEligible, unverified, fixMovePhase, isMoveText,
     direction, directionFlip, snowMs, photoIso, photoFits, rowUrl, actionKey, mergeRows,
     isOffCategoryMove, newestPillForCard, pillHeadlineOk, pillDateSpan, lastRelevantCategoryRow, sameClaimText, shortStatusText, vehicleNameOf,
-    isStatusOrPlaceholder, latestAllowed, STATUS_LINE_RE, PLACEHOLDER_RE, TFR_RE, sameClaim };
+    isStatusOrPlaceholder, latestAllowed, noRepeatFromDate, plainWords, PLAIN_SUBS, STATUS_LINE_RE, PLACEHOLDER_RE, TFR_RE, sameClaim };
 });

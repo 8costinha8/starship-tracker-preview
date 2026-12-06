@@ -47,7 +47,7 @@ check(raptorCat && !/nothing reported yet/i.test(raptorCat.latest || ""),
 check(!(raptorCat.history || []).some((h) => /B23|Booster 23/.test(h.hardware || h.text || "") && /rolled back to the production site after its cryo/.test(h.text || "")),
   "3: live 'rolled back after cryo' line no longer sits in the wrong filing as-is if refiled");
 const r2 = b23CryoPills.find((p) => /Round 2/.test(p.label));
-check(r2 && /28–30 Oct/.test(r2.label) && /Booster 23's second visit to Massey's had no visible testing \(unconfirmed\)/.test(r2.text),
+check(r2 && /28–30 Oct/.test(r2.label) && /Booster 23's second visit to Massey's showed no visible testing\.$/.test(r2.text),
   "4: B23 Round 2 · 28–30 Oct, short unconfirmed second-visit line");
 const b30 = b23Beats.find((b) => b.date === "30 Oct");
 check(b30 && /^Booster 23 left Massey's\.$/.test(b30.text) && !/ambient pressure test is unconfirmed/.test(b30.text),
@@ -103,8 +103,14 @@ for (const b of beats) {
 }
 const s43Raptor = pills.filter((p) => p.vehicleId === "S43" && p.box === "raptor");
 check(s43Raptor.length === 1, "G: S43 has one raptor pill (got " + s43Raptor.length + ")");
-check(s43Raptor[0] && /From 26 Oct/.test(s43Raptor[0].label) && /Engine installation under way since 26 Oct/.test(s43Raptor[0].text),
-  "G: S43 raptor pill From 26 Oct · Engine installation under way since 26 Oct.");
+// 6 Dec (Tusk): a "From <date>" label never has its date repeated in the text; while S43 is away at Massey's for
+// static fire the 26 Oct raptor pill stays exactly as live ("Due to receive all six Raptor 3 engines at Mega Bay 2.")
+{
+  const p0 = s43Raptor[0] || {}, fm = String(p0.label || "").match(/From\s+(\d{1,2} [A-Z][a-z]{2})/);
+  check(p0.text && (!fm || !String(p0.text).includes(fm[1])),
+    "G: S43 raptor pill never repeats its From date (got " + p0.label + " | " + p0.text + ")");
+  check(/26 Oct/.test(String(p0.label || "")), "G: S43 raptor pill is dated 26 Oct (got " + p0.label + ")");
+}
 const s43_26 = s43Beats.filter((b) => b.date === "26 Oct");
 for (const b of s43_26) {
   check(!/2115409771495133347/.test(b.url || ""), "D: S43 26 Oct must not link Blobifie 28 Oct recap");

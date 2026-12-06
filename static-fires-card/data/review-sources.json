@@ -2604,7 +2604,194 @@
       "tier": "2",
       "retrieved_at": "2026-12-05T04:30:58.163Z",
       "flight": 16
+    },
+    {
+      "id": "2129182820665012359",
+      "kind": "x_post",
+      "handle_or_outlet": "Blobifie",
+      "url": "https://x.com/Blobifie/status/2129182820665012359",
+      "published_utc": "2026-12-05T11:55:17.000Z",
+      "text": "Booster 24 has been lowered!! https://t.co/4HCaUDJLUp",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T12:00:59.347Z",
+      "flight": 16
+    },
+    {
+      "id": "2129198027034210571",
+      "kind": "x_post",
+      "handle_or_outlet": "LabPadre",
+      "url": "https://x.com/LabPadre/status/2129198027034210571",
+      "published_utc": "2026-12-05T12:55:42.000Z",
+      "text": "Booster 24 is horizontal on the transport fixtures inside Gigabay.",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T13:00:55.418Z",
+      "flight": 16
+    },
+    {
+      "id": "2129243969599254697",
+      "kind": "x_post",
+      "handle_or_outlet": "SpaceX",
+      "url": "https://x.com/SpaceX/status/2129243969599254697",
+      "published_utc": "2026-12-05T15:58:16.000Z",
+      "text": "Super Heavy booster positioned horizontally in the Starbase Gigabay in preparation for its transport to Florida",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T16:01:09.344Z",
+      "flight": 16
+    },
+    {
+      "id": "2129248390932275695",
+      "kind": "x_post",
+      "handle_or_outlet": "NASASpaceflight",
+      "url": "https://x.com/NASASpaceflight/status/2129248390932275695",
+      "published_utc": "2026-12-05T16:15:50.000Z",
+      "text": "SpaceX conducts Six Engine Static Fire of Ship 43",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T16:30:49.725Z",
+      "flight": 16
+    },
+    {
+      "id": "2129248360901030299",
+      "kind": "x_post",
+      "handle_or_outlet": "NASASpaceflight",
+      "url": "https://x.com/NASASpaceflight/status/2129248360901030299",
+      "published_utc": "2026-12-05T16:15:43.000Z",
+      "text": "SpaceX conducts Six Engine Static Fire of Ship 43",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T16:30:49.725Z",
+      "flight": 16
+    },
+    {
+      "id": "2129278621407981867",
+      "kind": "x_post",
+      "handle_or_outlet": "NASASpaceflight",
+      "url": "https://x.com/NASASpaceflight/status/2129278621407981867",
+      "published_utc": "2026-12-05T18:15:58.000Z",
+      "text": "STATIC FIRE: Ship 43 conducts six engine static fire test at SpaceX Massey's. ➡️https://t.co/s5mUu1ZqJD https://t.co/q8eWpmwj1C",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T18:31:10.715Z",
+      "flight": 16
+    },
+    {
+      "id": "2129283095127851485",
+      "kind": "x_post",
+      "handle_or_outlet": "LabPadre",
+      "url": "https://x.com/LabPadre/status/2129283095127851485",
+      "published_utc": "2026-12-05T18:33:44.000Z",
+      "text": "Ship 43 full duration Static Fire at the Massey outpost.",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T18:45:47.026Z",
+      "flight": 16
+    },
+    {
+      "id": "2129303008249106546",
+      "kind": "x_post",
+      "handle_or_outlet": "RGVaerialphotos",
+      "url": "https://x.com/RGVaerialphotos/status/2129303008249106546",
+      "published_utc": "2026-12-05T19:52:52.000Z",
+      "text": "Ship 43 has completed a six-engine static fire at Massey's!",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T20:05:22.024Z",
+      "flight": 16
+    },
+    {
+      "id": "2129329857956110835",
+      "kind": "x_post",
+      "handle_or_outlet": "Blobifie",
+      "url": "https://x.com/Blobifie/status/2129329857956110835",
+      "published_utc": "2026-12-05T21:39:33.000Z",
+      "text": "Ship 43 has completed its 6 engine static fire test and has since been detanked!! https://t.co/qv3CgHqq5A",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T21:46:01.020Z",
+      "flight": 16
+    },
+    {
+      "id": "2129334089073487949",
+      "kind": "x_post",
+      "handle_or_outlet": "Blobifie",
+      "url": "https://x.com/Blobifie/status/2129334089073487949",
+      "published_utc": "2026-12-05T21:56:22.000Z",
+      "text": "The pad-2 deluge was tested today but it looks like one of the grackles exploded which quickly ended the deluge test. A similar energetic event was seen during the booster landing burn deluge activation on FLT-15 https://t.co/7h4KQssq9O",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T22:00:45.708Z",
+      "flight": 16
+    },
+    {
+      "id": "2129336345806205011",
+      "kind": "x_post",
+      "handle_or_outlet": "Blobifie",
+      "url": "https://x.com/Blobifie/status/2129336345806205011",
+      "published_utc": "2026-12-05T22:05:20.000Z",
+      "text": "SpaceX has released some photos of Booster 24 being broken over inside the gigabay!! Also theres a photo of B24 and Ship 40's rotten ass https://t.co/2CNMDspn4a",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T22:16:20.325Z",
+      "flight": 16
+    },
+    {
+      "id": "2129335574477893936",
+      "kind": "x_post",
+      "handle_or_outlet": "CSI_Starbase",
+      "url": "https://x.com/CSI_Starbase/status/2129335574477893936",
+      "published_utc": "2026-12-05T22:02:16.000Z",
+      "text": "1) Damn...looks like another testing anomaly for Pad 2's deluge system. This was the first real test of the Apex system since the gas generator RUD during the landing burn on Flight 15. This seems to have been significantly more energetic, but I have a feeling it caused less damage overall. 🎥: @LabPadre 🔊: @NASASpaceflight",
+      "tier": "2",
+      "retrieved_at": "2026-12-05T22:16:20.325Z",
+      "flight": 16
+    },
+    {
+      "id": "2129625872361525345",
+      "kind": "x_post",
+      "handle_or_outlet": "SpaceX",
+      "url": "https://x.com/SpaceX/status/2129625872361525345",
+      "published_utc": "2026-12-06T17:15:49.000Z",
+      "text": "Full duration six-engine static fire with Starship 43",
+      "tier": "2",
+      "retrieved_at": "2026-12-06T17:31:27.388Z",
+      "flight": 16
+    },
+    {
+      "id": "2129618868159279297",
+      "kind": "x_post",
+      "handle_or_outlet": "efraser77",
+      "url": "https://x.com/efraser77/status/2129618868159279297",
+      "published_utc": "2026-12-06T16:47:59.000Z",
+      "text": "A pair of road delays has dropped for tonight. Not sure exactly what order things will roll in but there's a Massey's to Prod delay (likely for S43), and the Prod to Port delay for B24. Keep up with it all at https://t.co/U5mmqMAp4x @NASASpaceflight",
+      "tier": "2",
+      "retrieved_at": "2026-12-06T17:31:27.388Z",
+      "flight": 16
+    },
+    {
+      "id": "2129614674140504512",
+      "kind": "x_post",
+      "handle_or_outlet": "CSI_Starbase",
+      "url": "https://x.com/CSI_Starbase/status/2129614674140504512",
+      "published_utc": "2026-12-06T16:31:19.000Z",
+      "text": "What are the odds B24 comes out looking like this?",
+      "tier": "2",
+      "retrieved_at": "2026-12-06T17:31:27.388Z",
+      "flight": 16
+    },
+    {
+      "id": "2129605734081974658",
+      "kind": "x_post",
+      "handle_or_outlet": "LabPadre",
+      "url": "https://x.com/LabPadre/status/2129605734081974658",
+      "published_utc": "2026-12-06T15:55:47.000Z",
+      "text": "🐢 New road delay — Texas State Highway 4 Sunday, December 6th 2026 21:30 → 7th 01:30 CST — Masseys to Production Sunday, December 6th 2026 23:30 → 7th 04:30 CST — Production to Port https://t.co/EdhpP2tCps",
+      "tier": "2",
+      "retrieved_at": "2026-12-06T17:31:27.388Z",
+      "flight": 16
+    },
+    {
+      "id": "2129590375400493408",
+      "kind": "x_post",
+      "handle_or_outlet": "LabPadre",
+      "url": "https://x.com/LabPadre/status/2129590375400493408",
+      "published_utc": "2026-12-06T14:54:46.000Z",
+      "text": "🐢 New road delay — Texas State Highway 4 Sunday, December 6th 2026 21:30 → 7th 01:30 CST — Masseys to Production https://t.co/EdhpP2tCps",
+      "tier": "2",
+      "retrieved_at": "2026-12-06T17:31:27.388Z",
+      "flight": 16
     }
   ],
-  "updated_at": "2026-12-05T04:30:58.163Z"
+  "updated_at": "2026-12-06T17:31:27.388Z"
 }

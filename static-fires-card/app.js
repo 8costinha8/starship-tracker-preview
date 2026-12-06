@@ -2338,16 +2338,56 @@ const logDone = (h) => !!h && ((h.milestone && h.milestone.phase === "completed"
 const ROLLUP_IDS = ["cryo", "raptor", "static"];
 const logGlows = (c, h, road) => ROLLUP_IDS.includes(c.id) && !!logHw(h) && h.trust !== "unconfirmed" && !(h.flight > road.flight) && logDone(h);
 const logHw = (h) => { const m = String((h.milestone && h.milestone.hardware) || h.hardware || "").match(/^\s*(?:Ship\s*|S)(\d+)|^\s*(?:Booster\s*|B)(\d+)/i); return m ? (m[1] ? "S" + m[1] : "B" + m[2]) : null; };
-// Every current-flight vehicle's latest entry in the section is completed → the section is done.
+// H (6 Dec, Tusk, every flight): is each vehicle's test in this section finished? Walk the vehicle's entries oldest → newest.
+// A completed entry finishes it. Plain moves after it ("left Massey's", "is at Mega Bay 2", rollouts, a roll labelled
+// "round 2") never reopen it. Only a confirmed NEW TEST START (the registry's cryo_start, or "began/started … cryo/proof
+// testing") reopens it, and not when it is really the static-fire trip (it names a static fire, or the same vehicle's
+// static fire is reported within 4 days after it). Callers pass trusted entries only (unconfirmed never counts).
+const TEST_START_EVENTS = { cryo: ["cryo_start"] };
+const TEST_START_TEXT = {
+  cryo: /\b(?:began|begins|beginning|started|starts|starting|kicked off|now under ?way|under ?way|in progress)\b[^.]{0,60}\b(?:cryo|proof)|\b(?:cryo|proof)[- ]?(?:test(?:s|ing)?|campaign|round)\b[^.]{0,40}\b(?:began|begins|started|starts|is under ?way|under ?way|in progress)\b/i,
+  raptor: /\b(?:began|started)\b[^.]{0,40}\b(?:removing|swapping|re-?installing)\b[^.]{0,30}\b(?:engines?|raptors?)\b/i,
+  static: /\b(?:began|started)\b[^.]{0,40}\b(?:a new|another|second) (?:round of )?static[- ]fire (?:campaign|testing)\b/i,
+};
+const STATIC_TRIP_TEXT = /\bstatic[- ]?fir(?:e|ed|ing)\b|\bspin[- ]?prime\b|\bengine (?:test|firing)\b|\bfired (?:its|all|one|a)\b/i;
+function staticFireSoonAfter(road, v, at) {
+  const t0 = Date.parse(at || ""); if (!Number.isFinite(t0) || !road || !Array.isArray(road.categories)) return false;
+  const st = road.categories.find((c) => c && c.id === "static");
+  return !!(st && (st.history || []).some((h) => { const t = Date.parse(h && h.at || ""); return logHw(h) === v && Number.isFinite(t) && t >= t0 - 864e5 && t <= t0 + 4 * 864e5 && STATIC_TRIP_TEXT.test(String(h.text || "")); }));
+}
+function testReopens(h, catId, road) {
+  if (!h || logDone(h)) return false;
+  const ev = (h.milestone && h.milestone.event) || h.event_type || null, text = String(h.text || "");
+  const start = (TEST_START_EVENTS[catId] || []).includes(ev) || !!(TEST_START_TEXT[catId] && TEST_START_TEXT[catId].test(text));
+  if (!start) return false; // plain moves, rollouts and "round 2" rolls never reopen
+  if (catId !== "static" && (STATIC_TRIP_TEXT.test(text) || staticFireSoonAfter(road, logHw(h), h.at))) return false; // the static-fire trip
+  return true;
+}
+// own: this section's entries (any order). Returns { S43: true|false, ... } for every vehicle seen.
+function vehicleTestDone(own, catId, road) { return Object.fromEntries(Object.entries(vehicleTestState(own, catId, road)).map(([v, x]) => [v, x.done])); }
+// { S43: { done, reopened } }: reopened = it had finished and a confirmed new test start came after.
+function vehicleTestState(own, catId, road) {
+  const byV = {};
+  for (const h of own) { const v = logHw(h); if (v) (byV[v] = byV[v] || []).push(h); }
+  const out = {};
+  for (const [v, hs] of Object.entries(byV)) {
+    const seq = hs.map((h, i) => ({ h, i, t: Date.parse(h.at || "") })).sort((a, b) => (Number.isFinite(a.t) && Number.isFinite(b.t) ? a.t - b.t : 0) || b.i - a.i); // history is newest-first
+    let done = false, reopened = false;
+    for (const { h } of seq) { if (logDone(h)) { done = true; reopened = false; } else if (done && testReopens(h, catId, road)) { done = false; reopened = true; } }
+    out[v] = { done, reopened };
+  }
+  return out;
+}
+// Every current-flight vehicle finished its test in the section (H rule above) → the section is done.
 function rollupStatus(c, road) {
   if (!c || !ROLLUP_IDS.includes(c.id)) return c && c.status; // per-vehicle test sections only
   const vs = roadVehicles(road).map((v) => v.toUpperCase());
   const own = (c.history || []).filter((h) => h && h.kind !== "check" && !(h.flight > road.flight) && h.trust !== "unconfirmed" && logHw(h));
   if (!vs.length || !own.length) return c.status;
-  const fin = logDone;
-  const last = {};
-  for (const h of own) if (!last[logHw(h)]) last[logHw(h)] = h;
-  return vs.every((v) => last[v] && fin(last[v])) && Object.values(last).every(fin) ? "done" : c.status;
+  const stt = vehicleTestState(own, c.id, road);
+  if (vs.every((v) => stt[v] && stt[v].done) && Object.values(stt).every((x) => x.done)) return "done";
+  if (vs.some((v) => stt[v] && stt[v].reopened)) return "progress"; // a confirmed new round: the stored "done" no longer holds
+  return c.status;
 }
 function boxLatest(m, road) {
   const own = (m.history || []).filter((h) => isRealEntry(h) && !(h.flight > road.flight) && !isLaunched(h.flight) && h.trust !== "unconfirmed");
@@ -2566,7 +2606,9 @@ function ReviewPills({ road, box, vehicles, flight, empty, onJump }) {
           <div className="rev-veh-name">{g.vehicle}</div>
           {g.items.map((p) => {
             const pillText = ((typeof globalThis !== "undefined" && globalThis.RoadRules && globalThis.RoadRules.shortStatusText) ? globalThis.RoadRules.shortStatusText(p.text, p.vehicle || p.vehicleId) : p.text);
-            const body = <><span className="rev-pill-label">{p.label}</span><span className="rev-pill-text">{pillText}</span></>;
+            const RRp = (typeof globalThis !== "undefined" && globalThis.RoadRules) || null;
+            const pillText2 = RRp && RRp.noRepeatFromDate ? RRp.noRepeatFromDate(p.label, pillText) : pillText; // 6 Dec: "From <date>" never repeated
+            const body = <><span className="rev-pill-label">{p.label}</span><span className="rev-pill-text">{plainText(friendlyUnconfirmed(pillText2))}</span></>;
             // Page 1 pills never open X/NSF: they jump to the Page 2 beat (production glow highlight).
             return p.beatId && onJump
               ? <button type="button" key={p.id} className="rev-pill" data-beat={p.beatId} onClick={() => jump(p)}>{body}</button>
@@ -2633,7 +2675,7 @@ function RoadCard({ road, onEntryTap, openReq, heroNet, netPending, heroFlight }
               <span className="callout-icon">{m.icon}</span>
               <span className="callout-body">
                 <span className="callout-name">{m.name}</span>
-                <span className="callout-latest">{road.review ? wordSafeLine(boxLine(m), 38) : boxLine(m)}</span>
+                <span className="callout-latest">{road.review ? wordSafeLine(plainText(boxLine(m)), 38) : plainText(boxLine(m))}</span>
               </span>
               {count(m) ? <span className="badge-wrap">{pill(m)}<span className="badge-count">{count(m)}</span></span>
                 : pill(m)}
@@ -3275,8 +3317,43 @@ function cleanHeroNote(note) {
   let t = String(note || "");
   t = t.replace(/\s*\(\s*a group of Starlink satellites known as Starlink Group\s+\d+-\d+\s*\)/gi, "");
   t = typeof scrub === "function" ? scrub(t) : t;
+  t = upcomingNoBrackets(t);
   t = t.replace(/\s{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
-  return t;
+  return heroNoteFit(t);
+}
+// 6 Dec (Bernardo, call via Cypher): "(unconfirmed)" in brackets looks bad to users. The Booster 23 cryo line
+// "…'s second visit to Massey's had no visible testing (unconfirmed)." reads "…showed no visible testing." Display-only;
+// it applies to whatever the stored line says, so it stays right with no manual upkeep.
+function friendlyUnconfirmed(text) {
+  return String(text == null ? "" : text).replace(/\bhad no visible testing\s*\(\s*unconfirmed\s*\)/gi, "showed no visible testing");
+}
+// 6 Dec (Bernardo, call via Cypher): the upcoming card carries no brackets, references or source attributions,
+// unless it is a big prediction from a major source (Elon Musk / SpaceX). Display-only; the data is untouched.
+const UPCOMING_MAJOR = /\b(?:Elon(?:\s+Musk)?|Musk|SpaceX)\b/i;
+function upcomingNoBrackets(text) {
+  let t = String(text || "");
+  // (…) and […] groups: dropped unless they credit Elon Musk / SpaceX
+  t = t.replace(/\s*[\(\[]([^()\[\]]*)[\)\]]/g, (m, inner) => (UPCOMING_MAJOR.test(inner) ? m : ""));
+  // trailing attributions: "…, per NSF." / "…, according to Ars Technica." / "… via @Someone." / "… — NSF"
+  t = t.replace(/,?\s+(?:per|via|according to|reported by|source:?)\s+(@?[A-Z][^.!?,;]{0,40})([.!?]|$)/g,
+    (m, who, end) => (UPCOMING_MAJOR.test(who) ? m : end));
+  t = t.replace(/\s+[—–-]\s*@?[A-Za-z][\w.]{1,30}\s*$/g, (m) => (UPCOMING_MAJOR.test(m) ? m : ""));
+  // footnote markers and bare links
+  t = t.replace(/\[\d+\]|\bhttps?:\/\/\S+/g, "");
+  return t.replace(/\s{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
+}
+// 6 Dec: the note fits the card (5 lines at 320) or ends cleanly at a whole word with an ellipsis, never mid-word.
+const HERO_NOTE_MAX = 170;
+function heroNoteFit(text, max) {
+  const t = String(text || "").trim(), cap = max || HERO_NOTE_MAX;
+  if (t.length <= cap) return t;
+  let cut = t.slice(0, cap + 1);
+  const stop = cut.search(/[.!?](?=\s)[^.!?]*$/); // a whole sentence that fits most of the space ends cleanly
+  if (stop >= cap * 0.6) return t.slice(0, stop + 1);
+  const sp = cut.lastIndexOf(" ");
+  cut = (sp > 40 ? cut.slice(0, sp) : t.slice(0, cap)).replace(/[\s,;:—–-]+$/, "");
+  cut = cut.replace(/\s+(?:and|or|of|the|a|an|to|in|on|for|with|into|from|at|by)$/i, "");
+  return cut.replace(/[.!?]+$/, "") + "…";
 }
 function wordsToNumber(s) {
   const t = String(s || "").toLowerCase().replace(/-/g, " ").trim();
@@ -4428,8 +4505,9 @@ function rtfCards(road) {
         const pill = RR8.newestPillForCard((road.review && road.review.pills) || [], cardId, road.flight);
         let nextText = null, dateSpan = null, fromPill = false, fromRow = null;
         if (pill && RR8.pillHeadlineOk(pill, main)) {
-          const pillText = String(pill.text || "").trim();
           dateSpan = RR8.pillDateSpan(pill);
+          // 6 Dec: a "From <date>" date line is never repeated in the text
+          const pillText = friendlyUnconfirmed(RR8.noRepeatFromDate ? RR8.noRepeatFromDate(dateSpan || pill.label, String(pill.text || "").trim()) : String(pill.text || "").trim()); // + no "(unconfirmed)" bracket
           if (RR8.sameClaimText && RR8.sameClaimText(shownNow, pillText)) {
             // already matches (Static · B23 tense, Pad · Launch pad): keep wording and date line unchanged
           } else {
@@ -4536,7 +4614,13 @@ function rtfCards(road) {
     }
     out.push({ h, cat: { ...cat, name: `${cat.name} · ${vname(v)}` }, ci: 0, hi: 0, id: h.id, flight: road.flight, done: !!doneOne });
   }
-  return relabelPadReturnCards(out);
+  return plainCards(relabelPadReturnCards(out));
+}
+// F (6 Dec, every Road card): plain words, no jargon (RoadRules.plainWords); display only, the stored text is untouched.
+function plainText(t) { const RR = (typeof globalThis !== "undefined" && globalThis.RoadRules) || null; return RR && RR.plainWords ? RR.plainWords(t) : t; }
+function plainCards(cards) {
+  const fix = (o) => { if (!o) return o; const q = { ...o }; for (const k of ["text", "card_text", "x_text"]) if (typeof q[k] === "string") q[k] = plainText(q[k]); return q; };
+  return (cards || []).map((p) => (!p || p.empty || !p.h ? p : { ...p, h: { ...fix(p.h), updates: (p.h.updates || []).map(fix) } }));
 }
 function vehiclesForFlight(road, n) {
   const set = new Set();
@@ -4683,9 +4767,10 @@ function peekCatItems(road) {
     let status = "pending";
     if (ROLLUP_IDS.includes(m.id)) {
       const vs = roadVehicles(road).map((v) => v.toUpperCase());
-      const last = {};
-      for (const h of own) { const v = logHw(h); if (v && !last[v]) last[v] = h; }
-      if (vs.length && vs.every((v) => last[v] && logDone(last[v]))) status = "done";
+      // 6 Dec + H: a vehicle's completed test stays complete through plain moves filed after it ("left Massey's", "is at
+      // Mega Bay 2", rollouts); a confirmed new test start reopens it (vehicleTestDone). Still needs every vehicle of the flight.
+      const fin = vehicleTestDone(own, m.id, road);
+      if (vs.length && vs.every((v) => fin[v])) status = "done";
       else if (own.length) status = "progress";
     } else if (own.some(logDone)) status = "done";
     else if (own.length) status = "progress";
@@ -6276,6 +6361,8 @@ html.v-ready [data-v-in] { transition: opacity .3s ease-out, transform .55s cubi
 .v-fold { display: none !important; }
 /* hero notes stay short; the full text is one tap away in the Road bar */
 .next-note, .next-upd { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* 6 Dec: the note is pre-fitted at a whole word (heroNoteFit); 5 lines so it is never clipped mid-word at 320/360/390 */
+.next-note { -webkit-line-clamp: 5; }
 
 /* ═════════ v2 · motion layer (energy, ≤400 ms each, all off under Reduce Motion) ═════════ */
 /* 1 · staggered entrance: each batch of cards that scrolls in fans up 55 ms apart */
@@ -6400,6 +6487,11 @@ html.v-rm .next::before { display: none !important; }
 .next { isolation: isolate; }
 .next::before { z-index: 0; }
 .next > * { position: relative; z-index: 1; }
+/* 6 Dec (Bernardo: the radar glows over the 'Date to be confirmed' pill and text): the sweep is always the bottom
+   layer, under every piece of content, and translucent chips in the hero are opaque so the beam never shows through. */
+.next::before { z-index: -1 !important; }
+.next .cd-tbc, .next .cd, .next .watch-badge:not(.watch-badge-live) { background-color: #48332E; }
+.next .cd { box-shadow: none; }
 .next .road-head {
   background: #1A1E30;
   border-color: rgba(255,106,61,.35);

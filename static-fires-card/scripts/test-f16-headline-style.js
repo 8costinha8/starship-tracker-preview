@@ -39,7 +39,7 @@ const S43_NSF = "https://www.nasaspaceflight.com/2026/10/roberts-road-expansion-
 const S43_HEAD = "Ship 43 completed two cryo proof tests at Massey's.";
 const S43_AT_MB = "Ship 43 is at Mega Bay 2.";
 const S43_ROLL = "Ship 43 rolled out to Massey's.";
-const B23_HEAD = "Booster 23's second visit to Massey's had no visible testing (unconfirmed).";
+const B23_HEAD = "Booster 23's second visit to Massey's showed no visible testing."; // 6 Dec: no "(unconfirmed)" bracket
 
 function cardsOf(road, flight) {
   const f = (typeof flight === "number") ? A.roadForFlight(road, flight) : road;
@@ -132,10 +132,12 @@ const b23c = byId(cards, "rtf-cryo-B23");
     || applied.pills.filter((p) => p.vehicleId === "B23" && p.box === "cryo").sort((a, b) => String(b.endAt || b.at).localeCompare(String(a.endAt || a.at)))[0];
   check(b23Pill && b23Pill.text === B23_HEAD,
     "B23 cryo Page 1 pill is the short unconfirmed second-visit line (got " + (b23Pill && b23Pill.text) + ")");
-  check(headOf(b23c) === B23_HEAD && headOf(b23c) === b23Pill.text,
-    "B23 cryo Page 2 headline equals its short Page 1 pill (got " + headOf(b23c) + ")");
-  check(/unconfirmed/.test(headOf(b23c)) && /no visible testing/i.test(headOf(b23c)),
-    "B23 cryo keeps the unconfirmed second-visit fact, said shortly");
+  // 6 Dec (Bernardo): the card shows the stored line without the "(unconfirmed)" bracket (app.js friendlyUnconfirmed)
+  const B23_SHOWN = "Booster 23's second visit to Massey's showed no visible testing.";
+  check(headOf(b23c) === B23_SHOWN,
+    "B23 cryo Page 2 headline is its Page 1 pill, shown without the bracket (got " + headOf(b23c) + ")");
+  check(!/\(unconfirmed\)/.test(headOf(b23c)) && /no visible testing/i.test(headOf(b23c)),
+    "B23 cryo keeps the second-visit fact, said shortly, with no '(unconfirmed)' bracket");
   const earlier = earlierOf(b23c);
   check(earlier.length === 5, "B23 cryo has 5 Earlier rows, no invented beats (got " + earlier.length + ": " + earlier.join(" | ") + ")");
   const long = /then returned|after an overnight|NSF reports|most likely a pass|SpaceX has not stated a result|of about 12 hours|ahead of the trip|Left Massey's for Mega Bay 1\.|the purpose is unconfirmed/;
